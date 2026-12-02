@@ -1,7 +1,7 @@
 {
   "anosim": {
-    "activeCount": 71,
-    "consecutiveFailures": 1,
+    "activeCount": 69,
+    "consecutiveFailures": 0,
     "degradedAlertSent": false,
     "lastDropAt": null,
     "status": "healthy"
