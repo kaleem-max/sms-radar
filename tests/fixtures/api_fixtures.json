@@ -1,0 +1,111 @@
+{
+  "proxied_service2_countries": {
+    "items": ["US", "CH", "IL", "NL"],
+    "activeNumberCounts": {"US": 1, "CH": 1, "IL": 1, "NL": 0}
+  },
+  "proxied_service1_countries": {
+    "items": ["US", "CZ", "UA"],
+    "activeNumberCounts": {"US": 1, "CZ": 1, "UA": 1}
+  },
+  "proxied_service2_ch": {
+    "page": 1,
+    "total": 2,
+    "limit": 50,
+    "items": [
+      {
+        "_id": "6b0f89ca0c960ad77dc3ea2d",
+        "status": "active",
+        "countryIso": "CH",
+        "createdAt": "2026-12-02T14:30:00.000Z",
+        "updatedAt": "2026-12-02T14:45:00.000Z",
+        "phoneNumber": "+41784637373",
+        "lastSeenSmsAt": "2026-12-02T14:42:00.000Z"
+      },
+      {
+        "_id": "6a0f89ca0c960ad77dc3ea00",
+        "status": "archived",
+        "countryIso": "CH",
+        "createdAt": "2026-10-01T03:00:00.000Z",
+        "updatedAt": "2026-11-01T03:00:00.000Z",
+        "phoneNumber": "+41780000001",
+        "lastSeenSmsAt": "2026-10-30T10:00:00.000Z"
+      }
+    ]
+  },
+  "proxied_service2_us": {
+    "page": 1,
+    "total": 1,
+    "limit": 50,
+    "items": [
+      {
+        "_id": "6b0f89ca0c960ad77dc3ea2e",
+        "status": "active",
+        "countryIso": "US",
+        "createdAt": "2026-12-02T14:55:00.000Z",
+        "updatedAt": "2026-12-02T14:55:00.000Z",
+        "phoneNumber": "+19157106745"
+      }
+    ]
+  },
+  "proxied_service1_us": {
+    "page": 1,
+    "total": 1,
+    "limit": 50,
+    "items": [
+      {
+        "_id": "6afbc3360c960ad77d3f9257",
+        "status": "active",
+        "countryIso": "US",
+        "createdAt": "2026-12-02T14:50:00.000Z",
+        "updatedAt": "2026-12-02T14:50:00.000Z",
+        "phoneNumber": "+15753316476"
+      }
+    ]
+  },
+  "proxied_service1_cz": {
+    "page": 1,
+    "total": 1,
+    "limit": 50,
+    "items": [
+      {
+        "_id": "6b07a0b00c960ad77d946848",
+        "status": "active",
+        "countryIso": "CZ",
+        "createdAt": "2026-12-02T14:40:00.000Z",
+        "updatedAt": "2026-12-02T14:40:00.000Z",
+        "phoneNumber": "+420606310995"
+      }
+    ]
+  },
+  "proxied_messages_ch": {
+    "page": 1,
+    "total": 6,
+    "limit": 10,
+    "items": [
+      {
+        "_id": "m1",
+        "messageSender": "Temu",
+        "messageText": "Code 123456",
+        "phoneNumber": "+41784637373"
+      }
+    ]
+  },
+  "freeussms_healthy": {
+    "deletion_revision": "20",
+    "healthy": true,
+    "numbers": [
+      {
+        "id": "aaa1",
+        "number": "+15163478904",
+        "message_count": 3,
+        "last_received_at": "2026-12-02T14:58:00"
+      },
+      {
+        "id": "bbb2",
+        "number": "+14122959493",
+        "message_count": 305,
+        "last_received_at": "2026-12-02T14:50:00"
+      }
+    ]
+  }
+}

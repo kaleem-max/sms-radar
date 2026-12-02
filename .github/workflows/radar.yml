@@ -1,0 +1,110 @@
+name: SMS Radar Engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Execution mode
+        required: true
+        default: sweep
+        type: choice
+        options:
+          - sweep
+          - seed
+          - burst_morning
+          - burst_evening
+      providers:
+        description: Comma-separated providers or 'all'
+        required: false
+        default: all
+        type: string
+      send_test_alert:
+        description: Send one [TEST] alert preview after live fetch
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: sms-radar-engine
+  cancel-in-progress: false
+
+jobs:
+  attempt_1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    outputs:
+      retry_needed: ${{ steps.radar.outputs.retry_needed }}
+      remaining_minutes: ${{ steps.radar.outputs.remaining_minutes }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Run radar (Attempt 1)
+        id: radar
+        uses: ./.github/actions/run-radar
+        with:
+          mode: ${{ inputs.mode }}
+          providers: ${{ inputs.providers }}
+          allow_ip_handoff: "true"
+          send_test_alert: ${{ inputs.send_test_alert }}
+          ntfy_topic: ${{ secrets.NTFY_TOPIC }}
+
+  attempt_2:
+    needs: attempt_1
+    if: needs.attempt_1.outputs.retry_needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    outputs:
+      retry_needed: ${{ steps.radar.outputs.retry_needed }}
+      remaining_minutes: ${{ steps.radar.outputs.remaining_minutes }}
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Run radar (Attempt 2 - Fresh IP)
+        id: radar
+        uses: ./.github/actions/run-radar
+        with:
+          mode: ${{ inputs.mode }}
+          providers: ${{ inputs.providers }}
+          duration_minutes: ${{ needs.attempt_1.outputs.remaining_minutes }}
+          allow_ip_handoff: "true"
+          send_test_alert: ${{ inputs.send_test_alert }}
+          ntfy_topic: ${{ secrets.NTFY_TOPIC }}
+
+  attempt_3:
+    needs: attempt_2
+    if: needs.attempt_2.outputs.retry_needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout latest main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Run radar (Attempt 3 - Final Fresh IP)
+        id: radar
+        uses: ./.github/actions/run-radar
+        with:
+          mode: ${{ inputs.mode }}
+          providers: ${{ inputs.providers }}
+          duration_minutes: ${{ needs.attempt_2.outputs.remaining_minutes }}
+          allow_ip_handoff: "false"
+          send_test_alert: ${{ inputs.send_test_alert }}
+          ntfy_topic: ${{ secrets.NTFY_TOPIC }}

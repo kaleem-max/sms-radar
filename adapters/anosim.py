@@ -1,0 +1,181 @@
+"""Anosim.net 13-24 KB by-isoAlpha2 fragment adapter + selective inbox freshness verifier."""
+
+from __future__ import annotations
+
+import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+from bs4 import BeautifulSoup
+
+from adapters.base import AdapterFetchResult, BaseAdapter, NumberRecord
+from core.config import ALLOWED_COUNTRIES, normalize_e164
+from core.http_client import HttpClient, HttpResponse
+
+ANOSIM_FRAGMENT_URL = "https://anosim.net/online-sms/by-isoAlpha2"
+ANOSIM_INBOX_TZ = ZoneInfo("Europe/Berlin")
+MAX_INBOX_VERIFICATIONS_PER_SWEEP = 5
+ANOSIM_MAX_AGE_WITH_SKEW_HOURS = 8.0
+
+# Non-hyphenated canonical slugs required by anosim.net
+ANOSIM_SLUGS: dict[str, str] = {
+    "US": "unitedstates",
+    "GB": "unitedkingdom",
+    "NL": "netherlands",
+    "FI": "finland",
+    "DE": "germany",
+    "CH": "switzerland",
+    "IT": "italy",
+    "AT": "austria",
+    "PT": "portugal",
+    "CZ": "czechrepublic",
+    "LT": "lithuania",
+    "SI": "slovenia",
+    "ES": "spain",
+    "SE": "sweden",
+    "BE": "belgium",
+    "PL": "poland",
+    "CA": "canada",
+}
+
+ANOSIM_TS_RE = re.compile(r"\b(\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}\s*(?:AM|PM))\b", re.I)
+
+
+def build_anosim_inbox_url(country_iso: str, e164: str) -> str:
+    """Always reconstruct canonical URL (fragment href has empty '//' country segment)."""
+    slug = ANOSIM_SLUGS[country_iso.upper()]
+    digits = re.sub(r"\D+", "", e164)
+    return f"https://anosim.net/online-sms/{slug}/{digits}"
+
+
+def parse_anosim_fragment(html: str, country_iso: str) -> list[NumberRecord]:
+    """Parse active (non-archived) numbers from /online-sms/by-isoAlpha2 fragment."""
+    iso = country_iso.upper()
+    if iso not in ANOSIM_SLUGS or iso not in ALLOWED_COUNTRIES:
+        return []
+
+    soup = BeautifulSoup(html, "lxml")
+    records: list[NumberRecord] = []
+    seen_e164: set[str] = set()
+
+    for anchor in soup.select("a.js-free-number, a[data-number]"):
+        classes = " ".join(anchor.get("class") or []).lower()
+        text_low = anchor.get_text(" ", strip=True).lower()
+        # Skip archived lines (marked with Material 'archive' icon or archive class)
+        if "archive" in classes or re.search(r"\barchive\b", text_low):
+            continue
+
+        raw_num = anchor.get("data-number") or anchor.get_text(" ", strip=True)
+        e164 = normalize_e164(raw_num)
+        if not e164 or e164 in seen_e164:
+            continue
+
+        seen_e164.add(e164)
+        records.append(
+            NumberRecord(
+                provider="anosim",
+                e164=e164,
+                country_iso=iso,
+                inbox_url=build_anosim_inbox_url(iso, e164),
+            )
+        )
+
+    return records
+
+
+def parse_anosim_inbox_freshness(html: str) -> tuple[int, datetime | None, bool]:
+    """Extract (visible_sms_count, oldest_sms_utc, capped_at_50) from an Anosim inbox page."""
+    soup = BeautifulSoup(html, "lxml")
+    raw_timestamps = [
+        m.group(1)
+        for text in soup.stripped_strings
+        if (m := ANOSIM_TS_RE.search(text))
+    ]
+    count = len(raw_timestamps)
+    if count == 0:
+        return 0, None, False
+
+    parsed_utc: list[datetime] = []
+    for ts in raw_timestamps:
+        cleaned = re.sub(r"\s+", " ", ts.strip().upper())
+        try:
+            naive = datetime.strptime(cleaned, "%m/%d/%Y %I:%M %p")
+            aware = naive.replace(tzinfo=ANOSIM_INBOX_TZ).astimezone(timezone.utc)
+            parsed_utc.append(aware)
+        except ValueError:
+            continue
+
+    oldest_utc = min(parsed_utc) if parsed_utc else None
+    capped_at_50 = count == 50
+    return count, oldest_utc, capped_at_50
+
+
+class AnosimAdapter(BaseAdapter):
+    name = "anosim"
+
+    def fetch(
+        self,
+        client: HttpClient,
+        mode: str = "sweep",
+        known_seen: set[str] | None = None,
+        now_utc: datetime | None = None,
+    ) -> AdapterFetchResult:
+        seen = known_seen or set()
+        isos = list(ANOSIM_SLUGS.keys())
+
+        records_by_e164: dict[str, NumberRecord] = {}
+        complete = True
+        cf_challenged = False
+        errors: list[str] = []
+        ok_count = 0
+
+        def _fetch_one(iso: str) -> tuple[str, HttpResponse]:
+            return iso, client.get(ANOSIM_FRAGMENT_URL, params={"isoAlpha2": iso})
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = {pool.submit(_fetch_one, iso): iso for iso in isos}
+            for fut in as_completed(futures):
+                iso, resp = fut.result()
+                if resp.cf_challenged:
+                    cf_challenged = True
+                if not resp.ok:
+                    complete = False
+                    errors.append(f"{iso}:HTTP {resp.status}")
+                    continue
+                ok_count += 1
+                for rec in parse_anosim_fragment(resp.text, iso):
+                    if rec.e164 not in records_by_e164:
+                        records_by_e164[rec.e164] = rec
+
+        if ok_count == 0:
+            return AdapterFetchResult(
+                provider=self.name,
+                numbers=[],
+                complete_fetch=False,
+                cf_challenged=cf_challenged,
+                error="; ".join(errors) or "all anosim fragments failed",
+            )
+
+        records = list(records_by_e164.values())
+
+        # Selective inbox verification ONLY for unseen active numbers when mode != "seed"
+        if mode != "seed":
+            unseen = [r for r in records if r.e164 not in seen]
+            for rec in unseen[:MAX_INBOX_VERIFICATIONS_PER_SWEEP]:
+                ib_resp = client.get(rec.inbox_url)
+                if ib_resp.ok:
+                    count, oldest_utc, capped_50 = parse_anosim_inbox_freshness(ib_resp.text)
+                    rec.sms_count = count
+                    rec.capped_at_50 = capped_50
+                    if oldest_utc is not None:
+                        rec.created_at = oldest_utc
+                        rec.max_age_override_hours = ANOSIM_MAX_AGE_WITH_SKEW_HOURS
+
+        return AdapterFetchResult(
+            provider=self.name,
+            numbers=records,
+            complete_fetch=complete,
+            cf_challenged=cf_challenged,
+            error=None,
+        )
