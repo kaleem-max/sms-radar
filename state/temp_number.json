@@ -1,6 +1,6 @@
 {
   "activeCount": 20,
-  "consecutiveFailures": 1,
+  "consecutiveFailures": 0,
   "degradedAlertSent": false,
   "lastDropAt": null,
   "seen": {
