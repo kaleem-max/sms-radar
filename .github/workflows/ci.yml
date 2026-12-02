@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths-ignore:
       - "state/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
