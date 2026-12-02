@@ -1,0 +1,13 @@
+{
+  "name": "sms-radar-trigger",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test_cf_trigger.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  }
+}

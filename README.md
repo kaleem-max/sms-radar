@@ -3,7 +3,7 @@
 [![CI](https://github.com/kaleem-max/sms-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/kaleem-max/sms-radar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-`sms-radar` is a $0/month, zero-Playwright serverless monitoring engine that tracks fresh physical-SIM and rotating temporary SMS number drops across **4 verified providers**, scores each line by real inbox cleanliness, and delivers instant, deduplicated push notifications via `ntfy.sh`.
+`sms-radar` is a $0/month, zero-Playwright serverless monitoring engine that tracks fresh physical-SIM and rotating temporary SMS number drops across **4 verified providers**, scores each line by real inbox cleanliness, and delivers instant, deduplicated push notifications via `ntfy.sh`—driven 24/7 with zero cron jitter by an edge **Cloudflare Worker (`sms-radar-trigger`)**.
 
 ---
 
@@ -11,7 +11,7 @@
 
 ```mermaid
 flowchart LR
-    Dispatch["workflow_dispatch\n(sweep | seed | burst_morning | burst_evening)"] --> Relay["GitHub Actions 3-Runner Fresh-IP Relay\n(shared concurrency: sms-radar-engine)"]
+    CF["Cloudflare Worker\nsms-radar-trigger\n(2 Crons + /health + /trigger + 4h Watchdog)"] -->|workflow_dispatch| Relay["GitHub Actions 3-Runner Fresh-IP Relay\n(shared concurrency: sms-radar-engine)"]
     Relay --> Engine["radar.py\n(5 Anti-Spam Shields + Health Scoring)"]
 
     Engine --> A1["adapters/proxied.py\n(Dual-pool JSON API)"]
@@ -20,8 +20,26 @@ flowchart LR
     Engine --> A4["adapters/freeussms.py\n(2-step US SIM JSON)"]
 
     Engine --> State["state/*.json + global_seen.json + health.json\n(zero empty heartbeat commits)"]
+    State -.->|GET /health & Watchdog| CF
     Engine --> Ntfy["ntfy.sh Push Alerts\n(PKT timestamps + Copy Local/Full + Inbox link)"]
+    CF -.->|Watchdog / Dispatch Alerts| Ntfy
 ```
+
+---
+
+## Cloudflare Worker Scheduler (`cf-trigger/`)
+
+The `sms-radar-trigger` Worker (`cf-trigger/src/index.js`) drives `radar.yml` with **only 2 Cron Triggers**, leaving room on Cloudflare's 5-cron free tier:
+
+| Schedule (UTC) | Responsibility | Guardrails |
+| :--- | :--- | :--- |
+| `28 2,14 * * *` | Dispatches `burst_morning` (`02:28 UTC`) and `burst_evening` (`14:28 UTC`) | Captures scheduled `03:00 UTC` Proxied drops and TempNumber drop windows |
+| `5,20,35,50 * * * *` | Dispatches 15-minute `sweep` passes + 4-hour Watchdog (`01:05, 05:05, 09:05, 13:05, 17:05, 21:05 UTC`) | **Burst-Overlap Guard** skips `02:35`, `02:50`, `03:05`, `14:35`, and `14:50 UTC` so sweeps never collide with burst loops |
+
+### Worker Endpoints & Watchdog
+- **`GET /health`** *(public, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`)*: Queries GitHub Actions runs and `state/health.json` in parallel, separating `activeRun` (in-progress/queued) from `lastCompletedRun` / `lastSuccessAt` so long bursts never show false-negative health. Reports `ok`, `stale` (`> 3h`), `degradedProviders`, and per-provider active counts.
+- **`POST /trigger`** *(admin, fail-closed `503` if `ADMIN_TOKEN` unset, constant-time SHA-256 Bearer auth)*: Accepts query params and/or JSON body (`mode`, `providers`, `send_test_alert`) with strict allowlist validation and triggers `radar.yml` on demand.
+- **4-Hour Dead-Man's-Switch Watchdog**: Runs via `Promise.allSettled` independently of dispatch status; stays silent when healthy, alerts via UTF-8 JSON `POST https://ntfy.sh/` if the pipeline stalls (`> 3h` or 3 consecutive failed runs) or `>= 2` providers are degraded.
 
 ---
 
@@ -61,20 +79,20 @@ Every alert displays a traffic-light cleanliness badge computed from live inbox 
 
 ---
 
-## Usage
+## Usage & Tests
 
 ```bash
-# Run offline unit tests
+# Run Python engine & adapter unit tests
 python -m unittest discover -s tests -v
+
+# Run Cloudflare Worker unit tests (Node 22+)
+node --test cf-trigger/test_cf_trigger.mjs
 
 # Seed current live inventory silently (0 notifications)
 python radar.py --mode seed
 
 # Run a single sweep across all providers (dry run)
 python radar.py --mode sweep --dry-run
-
-# Run targeted providers with one [TEST] alert preview (requires NTFY_TOPIC env var)
-python radar.py --mode sweep --providers proxied,freeussms --send-test-alert
 ```
 
 ---
@@ -87,7 +105,12 @@ sms-radar/
 │   ├── actions/run-radar/action.yml  # Composite Python runner + 3-retry rebase state commit
 │   └── workflows/
 │       ├── radar.yml                 # 3-Runner Fresh-IP Relay (shared concurrency group)
-│       └── ci.yml                    # Automated unit tests (ignores state/**)
+│       └── ci.yml                    # Python + Node Cloudflare Worker CI test suites
+├── cf-trigger/
+│   ├── src/index.js                  # 2-cron Worker dispatcher, /health, /trigger, 4h Watchdog
+│   ├── wrangler.jsonc                # Worker config (2 crons, public non-secret vars only)
+│   ├── package.json                  # ESM config & test/deploy scripts
+│   └── test_cf_trigger.mjs           # Node built-in unit tests (zero network calls)
 ├── adapters/
 │   ├── __init__.py                   # Provider registry (ALL_ADAPTERS)
 │   ├── base.py                       # BaseAdapter ABC, NumberRecord, AdapterFetchResult

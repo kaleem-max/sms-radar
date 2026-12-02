@@ -1,0 +1,27 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "sms-radar-trigger",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-02",
+  "no_bundle": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  "triggers": {
+    "crons": [
+      "28 2,14 * * *",
+      "5,20,35,50 * * * *"
+    ]
+  },
+  "vars": {
+    "GITHUB_OWNER": "kaleem-max",
+    "GITHUB_REPO": "sms-radar",
+    "WORKFLOW_FILE": "radar.yml",
+    "GITHUB_REF": "main"
+  }
+}
