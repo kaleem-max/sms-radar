@@ -1,0 +1,128 @@
+{
+  "activeCount": 20,
+  "consecutiveFailures": 0,
+  "degradedAlertSent": false,
+  "lastDropAt": null,
+  "seen": {
+    "+12266415980": {
+      "countryIso": "CA",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 134
+    },
+    "+12266416477": {
+      "countryIso": "US",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 302
+    },
+    "+12267022715": {
+      "countryIso": "US",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 137
+    },
+    "+3197058028394": {
+      "countryIso": "NL",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 0
+    },
+    "+3197058028396": {
+      "countryIso": "NL",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 0
+    },
+    "+3197058028397": {
+      "countryIso": "NL",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 0
+    },
+    "+3197058028524": {
+      "countryIso": "NL",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 15
+    },
+    "+3197058028525": {
+      "countryIso": "NL",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 15
+    },
+    "+3197058028526": {
+      "countryIso": "NL",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 13
+    },
+    "+3197058028527": {
+      "countryIso": "NL",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 15
+    },
+    "+447414002051": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 34
+    },
+    "+447460648754": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 35
+    },
+    "+447460648900": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 37
+    },
+    "+447460649171": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 37
+    },
+    "+447460649292": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 29
+    },
+    "+447460649471": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 45
+    },
+    "+447460649590": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 60
+    },
+    "+447460649731": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 77
+    },
+    "+447460650063": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 123
+    },
+    "+447460650164": {
+      "countryIso": "GB",
+      "createdAt": "2026-12-02T15:18:25Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 215
+    }
+  }
+}

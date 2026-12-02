@@ -1,0 +1,122 @@
+{
+  "activeCount": 19,
+  "consecutiveFailures": 0,
+  "degradedAlertSent": false,
+  "lastDropAt": null,
+  "seen": {
+    "+15753316476": {
+      "countryIso": "US",
+      "createdAt": "2026-11-17T03:00:06Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+16027244318": {
+      "countryIso": "US",
+      "createdAt": "2026-11-08T23:59:06Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+16268013540": {
+      "countryIso": "US",
+      "createdAt": "2026-11-08T23:59:17Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+19157106745": {
+      "countryIso": "US",
+      "createdAt": "2026-11-08T23:59:17Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+38665834228": {
+      "countryIso": "SI",
+      "createdAt": "2026-11-26T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+38665835342": {
+      "countryIso": "SI",
+      "createdAt": "2026-12-01T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+393780441679": {
+      "countryIso": "IT",
+      "createdAt": "2026-11-24T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+393780488499": {
+      "countryIso": "IT",
+      "createdAt": "2026-11-08T23:54:27Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+41784636041": {
+      "countryIso": "CH",
+      "createdAt": "2026-11-25T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+41784637030": {
+      "countryIso": "CH",
+      "createdAt": "2026-11-04T03:00:04Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+41784637373": {
+      "countryIso": "CH",
+      "createdAt": "2026-12-02T03:00:26Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+420602840899": {
+      "countryIso": "CZ",
+      "createdAt": "2026-11-03T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+420606310995": {
+      "countryIso": "CZ",
+      "createdAt": "2026-11-26T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+420728591576": {
+      "countryIso": "CZ",
+      "createdAt": "2026-12-01T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+4367870441106": {
+      "countryIso": "AT",
+      "createdAt": "2026-11-19T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 0
+    },
+    "+4917614296311": {
+      "countryIso": "DE",
+      "createdAt": "2026-11-08T23:59:07Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+4917614616448": {
+      "countryIso": "DE",
+      "createdAt": "2026-11-08T23:58:55Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+4917615277434": {
+      "countryIso": "DE",
+      "createdAt": "2026-11-12T03:00:05Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+4917616171065": {
+      "countryIso": "DE",
+      "createdAt": "2026-11-13T03:00:00Z",
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    }
+  }
+}

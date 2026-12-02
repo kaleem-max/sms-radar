@@ -1,0 +1,30 @@
+{
+  "anosim": {
+    "activeCount": 71,
+    "consecutiveFailures": 0,
+    "degradedAlertSent": false,
+    "lastDropAt": null,
+    "status": "healthy"
+  },
+  "freeussms": {
+    "activeCount": 97,
+    "consecutiveFailures": 0,
+    "degradedAlertSent": false,
+    "lastDropAt": null,
+    "status": "healthy"
+  },
+  "proxied": {
+    "activeCount": 19,
+    "consecutiveFailures": 0,
+    "degradedAlertSent": false,
+    "lastDropAt": null,
+    "status": "healthy"
+  },
+  "temp_number": {
+    "activeCount": 20,
+    "consecutiveFailures": 0,
+    "degradedAlertSent": false,
+    "lastDropAt": null,
+    "status": "healthy"
+  }
+}

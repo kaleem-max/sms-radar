@@ -1,0 +1,590 @@
+{
+  "activeCount": 97,
+  "consecutiveFailures": 0,
+  "degradedAlertSent": false,
+  "lastDropAt": null,
+  "seen": {
+    "+12159865972": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 120
+    },
+    "+12232859101": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 362
+    },
+    "+12676321908": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 101
+    },
+    "+12677187423": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 180
+    },
+    "+12677429654": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 56
+    },
+    "+12722369587": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 132
+    },
+    "+12722558000": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 188
+    },
+    "+12722559408": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 173
+    },
+    "+12722559427": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 163
+    },
+    "+12722559553": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 141
+    },
+    "+12722559782": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 191
+    },
+    "+12722808714": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 140
+    },
+    "+12722808843": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 130
+    },
+    "+12722808846": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 179
+    },
+    "+12722809137": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 210
+    },
+    "+12722809751": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 173
+    },
+    "+12722810438": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 129
+    },
+    "+12722810606": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 135
+    },
+    "+12722810637": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 199
+    },
+    "+12722810738": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 264
+    },
+    "+12723577082": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 140
+    },
+    "+13153955986": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 5
+    },
+    "+13158793725": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 94
+    },
+    "+13262090829": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 29
+    },
+    "+13303306533": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 13
+    },
+    "+13304476942": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 79
+    },
+    "+13363255233": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 119
+    },
+    "+13462101749": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 86
+    },
+    "+13632007784": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 33
+    },
+    "+14092249764": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 216
+    },
+    "+14122871681": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 166
+    },
+    "+14122924782": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 62
+    },
+    "+14122928421": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 96
+    },
+    "+14122959493": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 305
+    },
+    "+14124754429": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 187
+    },
+    "+14126897039": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 93
+    },
+    "+14126897946": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 94
+    },
+    "+14127282642": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 137
+    },
+    "+14127283259": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 71
+    },
+    "+14128053639": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 77
+    },
+    "+14453069069": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 216
+    },
+    "+14453226276": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 73
+    },
+    "+14846137493": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 209
+    },
+    "+14846368819": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 268
+    },
+    "+14846861883": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 303
+    },
+    "+14848719922": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 284
+    },
+    "+14848719996": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 166
+    },
+    "+14849321722": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 47
+    },
+    "+15162091776": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 87
+    },
+    "+15163478904": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 11
+    },
+    "+15164356658": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 95
+    },
+    "+15164698317": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 3
+    },
+    "+15167079909": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 67
+    },
+    "+15167896684": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 9
+    },
+    "+15168100691": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 96
+    },
+    "+15168101939": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 4
+    },
+    "+15168208847": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 4
+    },
+    "+15169068458": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 5
+    },
+    "+15183359459": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 92
+    },
+    "+15702400823": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 203
+    },
+    "+15702406403": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 223
+    },
+    "+15702406503": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 109
+    },
+    "+15702406609": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 193
+    },
+    "+15702406677": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 251
+    },
+    "+15702407220": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 140
+    },
+    "+15702407941": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 174
+    },
+    "+15702407942": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 159
+    },
+    "+15702793667": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 166
+    },
+    "+15702798623": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 186
+    },
+    "+15703604761": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 162
+    },
+    "+15703606086": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 153
+    },
+    "+15703606223": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 108
+    },
+    "+15703606468": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 157
+    },
+    "+15703606471": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 130
+    },
+    "+15703606828": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 279
+    },
+    "+15704268189": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 169
+    },
+    "+15706562190": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 265
+    },
+    "+15706569719": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 175
+    },
+    "+15708725091": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 103
+    },
+    "+15708728212": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 387
+    },
+    "+15709826102": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 158
+    },
+    "+15856069058": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 2
+    },
+    "+16105698525": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 56
+    },
+    "+16312909853": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 78
+    },
+    "+16312942103": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 121
+    },
+    "+16313981361": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 13
+    },
+    "+16319747975": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 89
+    },
+    "+18142068119": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 237
+    },
+    "+18142068321": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 104
+    },
+    "+18142801749": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 59
+    },
+    "+18142805919": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 69
+    },
+    "+18142806267": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 68
+    },
+    "+18456653559": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 60
+    },
+    "+18456658227": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 103
+    },
+    "+19342211863": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 8
+    },
+    "+19342769589": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 5
+    },
+    "+19374599739": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": 9
+    }
+  }
+}
