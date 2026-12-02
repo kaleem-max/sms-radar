@@ -142,7 +142,7 @@ class NtfyNotifier:
         publish_url: str = NTFY_PUBLISH_URL,
         dry_run: bool = False,
     ) -> None:
-        self.topic = (topic or "").strip()
+        self.topic = (topic or "").lstrip("\ufeff").strip()
         self.pace_seconds = pace_seconds
         self.publish_url = publish_url
         self.dry_run = dry_run
@@ -194,7 +194,13 @@ class NtfyNotifier:
                             retry_after = 3.0
                     time.sleep(retry_after)
                     continue
-                return False, exc.code, scrub_secret(f"HTTPError {exc.code}", self.topic)
+                raw_err = ""
+                try:
+                    raw_err = exc.read().decode("utf-8", errors="replace").strip()[:160]
+                except Exception:
+                    pass
+                detail = f"HTTPError {exc.code} ({raw_err})" if raw_err else f"HTTPError {exc.code}"
+                return False, exc.code, scrub_secret(detail, self.topic)
             except Exception as exc:
                 self._last_sent_monotonic = time.monotonic()
                 return False, 0, scrub_secret(f"{type(exc).__name__}: {exc}", self.topic)
