@@ -943,6 +943,10 @@
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "anosim"
   },
+  "+46791460218": {
+    "firstSeenAt": "2026-12-03T15:07:32Z",
+    "provider": "temp_number"
+  },
   "+48786792210": {
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "anosim"

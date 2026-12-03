@@ -2,7 +2,7 @@
   "activeCount": 20,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": "2026-12-03T14:56:22Z",
+  "lastDropAt": "2026-12-03T15:07:32Z",
   "seen": {
     "+12266410403": {
       "countryIso": "US",
@@ -303,6 +303,12 @@
       "createdAt": "2026-12-03T02:35:26Z",
       "firstSeenAt": "2026-12-03T02:43:26Z",
       "smsCount": 9
+    },
+    "+46791460218": {
+      "countryIso": "SE",
+      "createdAt": "2026-12-03T14:38:32Z",
+      "firstSeenAt": "2026-12-03T15:07:32Z",
+      "smsCount": 1
     }
   }
 }
