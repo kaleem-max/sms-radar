@@ -24,31 +24,32 @@ ANOSIM_DEFAULT_STAGGER_SECONDS = 0.30
 ANOSIM_DEFAULT_RETRY_BACKOFF_SECONDS = 1.2
 
 # Non-hyphenated canonical slugs required by anosim.net
-# Strictly includes only countries empirically verified to host active non-archived SIMs (MT omitted: 0 active)
+# Ordered Tier-1/2 highest-value markets first; strictly includes only countries
+# empirically verified to host active non-archived SIMs (MT omitted: 0 active)
 ANOSIM_SLUGS: dict[str, str] = {
     "US": "unitedstates",
     "GB": "unitedkingdom",
     "CA": "canada",
     "AU": "australia",
     "IE": "ireland",
-    "NL": "netherlands",
-    "FI": "finland",
     "DE": "germany",
     "CH": "switzerland",
     "IT": "italy",
+    "SE": "sweden",
+    "FI": "finland",
+    "ES": "spain",
     "AT": "austria",
+    "BE": "belgium",
     "PT": "portugal",
     "CZ": "czechrepublic",
+    "PL": "poland",
     "LT": "lithuania",
     "SI": "slovenia",
-    "ES": "spain",
-    "SE": "sweden",
-    "BE": "belgium",
-    "PL": "poland",
     "UA": "ukraine",
     "RO": "romania",
     "LV": "latvia",
     "BR": "brazil",
+    "NL": "netherlands",
     "HK": "hongkong",
 }
 
@@ -169,12 +170,24 @@ class AnosimAdapter(BaseAdapter):
         mode: str = "sweep",
         known_seen: set[str] | None = None,
         now_utc: datetime | None = None,
+        target_isos: list[str] | tuple[str, ...] | None = None,
     ) -> AdapterFetchResult:
         seen = known_seen or set()
-        isos = list(ANOSIM_SLUGS.keys())
+        if target_isos is not None:
+            isos: list[str] = []
+            for raw_iso in target_isos:
+                iso_u = str(raw_iso).strip().upper()
+                if iso_u in ANOSIM_SLUGS and iso_u not in isos:
+                    isos.append(iso_u)
+            is_subset = set(isos) != set(ANOSIM_SLUGS.keys())
+        else:
+            isos = list(ANOSIM_SLUGS.keys())
+            is_subset = False
 
         records_by_e164: dict[str, NumberRecord] = {}
-        complete = True
+        # Subset Express fetches MUST always mark complete_fetch=False so 60d pruning
+        # and health.json activeCount (24-country total) are never distorted.
+        complete = not is_subset
         cf_challenged = False
         errors: list[str] = []
         ok_count = 0

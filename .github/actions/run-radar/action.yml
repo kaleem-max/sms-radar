@@ -22,6 +22,10 @@ inputs:
     description: Send one [TEST] notification preview
     required: false
     default: "false"
+  express_loop:
+    description: Enable Express Fast-Lane (T+85s & T+170s passes on freeussms + anosim Tier-1)
+    required: false
+    default: "false"
   ntfy_topic:
     description: Encrypted private ntfy topic
     required: false
@@ -58,6 +62,7 @@ runs:
         RADAR_DURATION_MINUTES: ${{ inputs.duration_minutes }}
         RADAR_ALLOW_IP_HANDOFF: ${{ inputs.allow_ip_handoff }}
         RADAR_SEND_TEST_ALERT: ${{ inputs.send_test_alert }}
+        RADAR_EXPRESS_LOOP: ${{ inputs.express_loop }}
         NTFY_TOPIC: ${{ inputs.ntfy_topic }}
       run: |
         args=(--mode "$RADAR_MODE" --providers "$RADAR_PROVIDERS")
@@ -69,6 +74,9 @@ runs:
         fi
         if [ "$RADAR_SEND_TEST_ALERT" = "true" ]; then
           args+=(--send-test-alert)
+        fi
+        if [ "$RADAR_EXPRESS_LOOP" = "true" ]; then
+          args+=(--express-loop)
         fi
         python radar.py "${args[@]}"
 

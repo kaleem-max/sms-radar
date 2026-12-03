@@ -8,7 +8,7 @@ import math
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,29 @@ from core.state import (
 )
 
 ALL_PROVIDER_NAMES = list(ALL_ADAPTERS.keys())
+FAST_FIRST_PROVIDER_ORDER: tuple[str, ...] = ("freeussms", "temp_number", "proxied", "anosim")
+EXPRESS_ANOSIM_ISOS: tuple[str, ...] = ("US", "GB", "CA", "AU")
+EXPRESS_PASS_OFFSETS_SECONDS: tuple[float, ...] = (85.0, 170.0)
+EXPRESS_WALL_CEILING_SECONDS: float = 185.0
+
+
+def order_providers_fast_first(provider_names: list[str]) -> list[str]:
+    """Order providers fastest-first so fast JSON/HTML alerts stream before slower 24-fragment polls."""
+    rank = {name: idx for idx, name in enumerate(FAST_FIRST_PROVIDER_ORDER)}
+    return sorted(provider_names, key=lambda n: (rank.get(n, len(rank)), provider_names.index(n)))
+
+
+def is_in_burst_lockout(dt_utc: datetime) -> bool:
+    """Return True inside or immediately preceding burst windows (02:27–03:06 & 14:27–14:52 UTC)."""
+    utc = dt_utc.astimezone(timezone.utc) if dt_utc.tzinfo is not None else dt_utc.replace(tzinfo=timezone.utc)
+    sec_of_day = utc.hour * 3600 + utc.minute * 60 + utc.second
+    # Morning burst window: 02:27:00..03:06:00 UTC (8820..11160)
+    if 8820 <= sec_of_day <= 11160:
+        return True
+    # Evening burst window: 14:27:00..14:52:00 UTC (52020..53520)
+    if 52020 <= sec_of_day <= 53520:
+        return True
+    return False
 
 
 def log(msg: str, secret: str | None = None) -> None:
@@ -89,9 +112,12 @@ def process_provider_result(
     notifier: NtfyNotifier,
     mode: str,
     now_utc: datetime,
+    log_prefix: str = "",
+    provider_label: str | None = None,
 ) -> dict[str, Any]:
     """Process one AdapterFetchResult through all 5 anti-spam shields."""
     provider = result.provider
+    label = provider_label or provider
     pstate = store.get_provider(provider)
     skipped: dict[str, int] = {
         "country": int(getattr(result, "country_skipped", 0)),
@@ -209,7 +235,7 @@ def process_provider_result(
     summary["pruned"] = pruned
 
     log(
-        f"[{provider}] fetched={len(result.numbers)} unseen={summary['new_seen']} "
+        f"{log_prefix}[{label}] fetched={len(result.numbers)} unseen={summary['new_seen']} "
         f"alerted={summary['alerts_sent']} skipped={{country:{skipped['country']}, "
         f"sms_over_60:{skipped['sms_over_60']}, age_over_6h:{skipped['age_over_6h']}, "
         f"global_dedup:{skipped['global_dedup']}, burst_cap:{skipped['burst_cap']}}} "
@@ -242,6 +268,44 @@ def pick_test_alert_record(results: list[AdapterFetchResult]) -> NumberRecord | 
     return candidates[0]
 
 
+def fetch_single_provider(
+    name: str,
+    store: StateStore,
+    mode: str,
+    now_utc: datetime,
+    adapters: dict[str, BaseAdapter] | None = None,
+    client_factory: Any = None,
+    target_isos: list[str] | tuple[str, ...] | None = None,
+) -> AdapterFetchResult:
+    registry = adapters if adapters is not None else ALL_ADAPTERS
+    adapter = registry[name]
+    known = set(store.get_provider(name)["seen"].keys())
+    client = (
+        client_factory(adapter)
+        if client_factory is not None
+        else HttpClient(timeout=20, persist_cookies=adapter.requires_cookies)
+    )
+    t0 = time.perf_counter()
+    try:
+        if target_isos is not None:
+            res = adapter.fetch(client, mode=mode, known_seen=known, now_utc=now_utc, target_isos=target_isos)  # type: ignore[call-arg]
+        else:
+            res = adapter.fetch(client, mode=mode, known_seen=known, now_utc=now_utc)
+    except Exception as exc:
+        res = AdapterFetchResult(
+            provider=name,
+            numbers=[],
+            complete_fetch=False,
+            cf_challenged=False,
+            error=f"{type(exc).__name__}: {exc}",
+        )
+    finally:
+        if client_factory is None:
+            client.close()
+    res.elapsed_seconds = round(time.perf_counter() - t0, 2)
+    return res
+
+
 def fetch_providers(
     provider_names: list[str],
     store: StateStore,
@@ -250,32 +314,18 @@ def fetch_providers(
     adapters: dict[str, BaseAdapter] | None = None,
     client_factory: Any = None,
 ) -> list[AdapterFetchResult]:
-    registry = adapters if adapters is not None else ALL_ADAPTERS
     results: list[AdapterFetchResult] = []
     for name in provider_names:
-        adapter = registry[name]
-        known = set(store.get_provider(name)["seen"].keys())
-        client = (
-            client_factory(adapter)
-            if client_factory is not None
-            else HttpClient(timeout=20, persist_cookies=adapter.requires_cookies)
-        )
-        t0 = time.perf_counter()
-        try:
-            res = adapter.fetch(client, mode=mode, known_seen=known, now_utc=now_utc)
-        except Exception as exc:
-            res = AdapterFetchResult(
-                provider=name,
-                numbers=[],
-                complete_fetch=False,
-                cf_challenged=False,
-                error=f"{type(exc).__name__}: {exc}",
+        results.append(
+            fetch_single_provider(
+                name,
+                store,
+                mode=mode,
+                now_utc=now_utc,
+                adapters=adapters,
+                client_factory=client_factory,
             )
-        finally:
-            if client_factory is None:
-                client.close()
-        res.elapsed_seconds = round(time.perf_counter() - t0, 2)
-        results.append(res)
+        )
     return results
 
 
@@ -291,48 +341,67 @@ def run_single_pass(
     adapters: dict[str, BaseAdapter] | None = None,
     client_factory: Any = None,
 ) -> dict[str, Any]:
-    """Run one sweep across provider_names with smart multi-provider IP handoff."""
+    """Run one fast-first streaming sweep across provider_names with smart multi-provider IP handoff."""
     now = now_utc or datetime.now(timezone.utc)
-    results = fetch_providers(
-        provider_names,
-        store,
-        mode=mode,
-        now_utc=now,
-        adapters=adapters,
-        client_factory=client_factory,
-    )
+    ordered_names = order_providers_fast_first(provider_names) if len(provider_names) > 1 else list(provider_names)
 
-    handoff = should_trigger_ip_handoff(results, allow_ip_handoff=allow_ip_handoff)
+    results: list[AdapterFetchResult] = []
+    failed_results: list[AdapterFetchResult] = []
     summaries: list[dict[str, Any]] = []
     total_alerts = 0
-
-    for res in results:
-        if handoff and res.cf_challenged:
-            # Do NOT increment consecutiveFailures on a burned runner IP handoff
-            log(
-                f"HANDOFF [{res.provider}] skipping failure increment due to multi-provider CF 403",
-                notifier.topic,
-            )
-            continue
-        s = process_provider_result(res, store, notifier, mode=mode, now_utc=now)
-        summaries.append(s)
-        total_alerts += int(s["alerts_sent"])
-
+    handoff = False
     test_payload: dict[str, Any] | None = None
-    if send_test_alert and mode == "sweep" and not handoff:
-        test_rec = pick_test_alert_record(results)
-        if test_rec is not None:
-            ok, status, detail, payload = notifier.send_number_alert(test_rec, now, is_test=True)
-            test_payload = payload
-            log(
-                f"TEST_ALERT ok={ok} status={status} ({detail}) | "
-                f"Title={payload['title']} | Message={payload['message']}",
-                notifier.topic,
-            )
-        else:
-            log("TEST_ALERT skipped: no provider returned live numbers", notifier.topic)
+    changed = False
 
-    changed = store.save_all(ALL_PROVIDER_NAMES, now)
+    try:
+        # Strategy 5: Fetch fastest-first and stream alerts on each successful provider immediately
+        # without waiting for slower 24-fragment polls (e.g. anosim) to finish.
+        for name in ordered_names:
+            res = fetch_single_provider(
+                name,
+                store,
+                mode=mode,
+                now_utc=now,
+                adapters=adapters,
+                client_factory=client_factory,
+            )
+            results.append(res)
+            if res.ok:
+                s = process_provider_result(res, store, notifier, mode=mode, now_utc=now)
+                summaries.append(s)
+                total_alerts += int(s["alerts_sent"])
+            else:
+                # Buffer failures until all providers finish so multi-provider CF 403 IP handoff
+                # can suppress consecutiveFailures increments on a burned runner IP.
+                failed_results.append(res)
+
+        handoff = should_trigger_ip_handoff(results, allow_ip_handoff=allow_ip_handoff)
+        for res in failed_results:
+            if handoff and res.cf_challenged:
+                log(
+                    f"HANDOFF [{res.provider}] skipping failure increment due to multi-provider CF 403",
+                    notifier.topic,
+                )
+                continue
+            s = process_provider_result(res, store, notifier, mode=mode, now_utc=now)
+            summaries.append(s)
+            total_alerts += int(s["alerts_sent"])
+
+        if send_test_alert and mode == "sweep" and not handoff:
+            test_rec = pick_test_alert_record(results)
+            if test_rec is not None:
+                ok, status, detail, payload = notifier.send_number_alert(test_rec, now, is_test=True)
+                test_payload = payload
+                log(
+                    f"TEST_ALERT ok={ok} status={status} ({detail}) | "
+                    f"Title={payload['title']} | Message={payload['message']}",
+                    notifier.topic,
+                )
+            else:
+                log("TEST_ALERT skipped: no provider returned live numbers", notifier.topic)
+    finally:
+        changed = store.save_all(ALL_PROVIDER_NAMES, now)
+
     handoff_mins = compute_handoff_minutes(remaining_seconds, mode) if handoff else 0
 
     return {
@@ -343,6 +412,173 @@ def run_single_pass(
         "handoff_minutes": handoff_mins,
         "state_changed": changed,
         "test_payload": test_payload,
+    }
+
+
+def run_express_fast_lane(
+    store: StateStore,
+    notifier: NtfyNotifier,
+    run_start_mono: float,
+    *,
+    now_fn: Any = None,
+    sleep_fn: Any = None,
+    monotonic_fn: Any = None,
+    adapters: dict[str, BaseAdapter] | None = None,
+    client_factory: Any = None,
+) -> dict[str, Any]:
+    """Strategy 4 Express Fast-Lane: T+85s & T+170s passes on freeussms + anosim Tier-1 (US/GB/CA/AU).
+
+    Hard guardrails:
+    - Burst-window lockout (02:27–03:06 & 14:27–14:52 UTC) checked before sleep and upon wake
+    - 185s hard wall-clock ceiling so job finishes cleanly before next */5 cron tick
+    - Early exit on first real drop for immediate state commit
+    - Transient errors abort remaining Express passes with ZERO consecutiveFailures penalty
+    - Subset Anosim fetches enforce complete_fetch=False -> zero pruning & zero activeCount churn
+    """
+    _now = now_fn or (lambda: datetime.now(timezone.utc))
+    _sleep = sleep_fn or time.sleep
+    _mono = monotonic_fn or time.monotonic
+
+    passes_completed = 0
+    total_alerts = 0
+    abort_reason: str | None = None
+    state_changed = False
+
+    try:
+        for pass_idx, target_offset in enumerate(EXPRESS_PASS_OFFSETS_SECONDS, start=1):
+            elapsed = _mono() - run_start_mono
+            if elapsed >= EXPRESS_WALL_CEILING_SECONDS:
+                abort_reason = "wall_ceiling"
+                log(
+                    f"[express pass={pass_idx}/2] wall ceiling reached ({elapsed:.1f}s >= {EXPRESS_WALL_CEILING_SECONDS:.0f}s); exiting",
+                    notifier.topic,
+                )
+                break
+
+            sleep_sec = max(0.0, target_offset - elapsed)
+            if elapsed + sleep_sec >= EXPRESS_WALL_CEILING_SECONDS:
+                abort_reason = "wall_ceiling"
+                log(
+                    f"[express pass={pass_idx}/2] planned wake ({elapsed + sleep_sec:.1f}s) exceeds wall ceiling; exiting",
+                    notifier.topic,
+                )
+                break
+
+            now_utc = _now()
+            wake_utc = now_utc + timedelta(seconds=sleep_sec)
+            if is_in_burst_lockout(now_utc) or is_in_burst_lockout(wake_utc):
+                abort_reason = "burst_lockout"
+                log(
+                    f"[express pass={pass_idx}/2] burst-window lockout ({wake_utc.strftime('%H:%M:%S UTC')}); exiting cleanly",
+                    notifier.topic,
+                )
+                break
+
+            if sleep_sec > 0.0:
+                log(
+                    f"[express pass={pass_idx}/2] sleeping {sleep_sec:.1f}s until T+{target_offset:.0f}s",
+                    notifier.topic,
+                )
+                _sleep(sleep_sec)
+
+            elapsed_after = _mono() - run_start_mono
+            pass_now = _now()
+            if elapsed_after >= EXPRESS_WALL_CEILING_SECONDS:
+                abort_reason = "wall_ceiling"
+                log(
+                    f"[express pass={pass_idx}/2] wall ceiling reached after wake ({elapsed_after:.1f}s); exiting",
+                    notifier.topic,
+                )
+                break
+            if is_in_burst_lockout(pass_now):
+                abort_reason = "burst_lockout"
+                log(
+                    f"[express pass={pass_idx}/2] entered burst-window lockout upon wake; exiting cleanly",
+                    notifier.topic,
+                )
+                break
+
+            prefix = f"[express pass={pass_idx}/2] "
+            pass_alerts = 0
+
+            # 1. FreeUSSMS (2 HTTP calls, fresh sticky-cookie session per pass)
+            res_f = fetch_single_provider(
+                "freeussms",
+                store,
+                mode="sweep",
+                now_utc=pass_now,
+                adapters=adapters,
+                client_factory=client_factory,
+            )
+            if not res_f.ok:
+                abort_reason = "transient_error"
+                log(
+                    f"{prefix}transient error on freeussms ({res_f.error}); aborting remaining express passes (zero failure penalty)",
+                    notifier.topic,
+                )
+                break
+            sf = process_provider_result(res_f, store, notifier, mode="sweep", now_utc=pass_now, log_prefix=prefix)
+            pass_alerts += int(sf["alerts_sent"])
+
+            if (_mono() - run_start_mono) >= EXPRESS_WALL_CEILING_SECONDS:
+                abort_reason = "wall_ceiling"
+                log(f"{prefix}wall ceiling reached before anosim-express; saving and exiting", notifier.topic)
+                if pass_alerts > 0:
+                    total_alerts += pass_alerts
+                break
+
+            # 2. Anosim Express Tier-1 subset (US, GB, CA, AU -> complete_fetch=False strictly enforced)
+            res_a = fetch_single_provider(
+                "anosim",
+                store,
+                mode="sweep",
+                now_utc=pass_now,
+                adapters=adapters,
+                client_factory=client_factory,
+                target_isos=list(EXPRESS_ANOSIM_ISOS),
+            )
+            if not res_a.ok:
+                abort_reason = "transient_error"
+                log(
+                    f"{prefix}transient error on anosim-express ({res_a.error}); aborting remaining express passes (zero failure penalty)",
+                    notifier.topic,
+                )
+                if pass_alerts > 0:
+                    total_alerts += pass_alerts
+                break
+            sa = process_provider_result(
+                res_a,
+                store,
+                notifier,
+                mode="sweep",
+                now_utc=pass_now,
+                log_prefix=prefix,
+                provider_label="anosim-express",
+            )
+            pass_alerts += int(sa["alerts_sent"])
+
+            passes_completed += 1
+            total_alerts += pass_alerts
+
+            if store.save_all(ALL_PROVIDER_NAMES, pass_now):
+                state_changed = True
+
+            if pass_alerts > 0:
+                abort_reason = "drop_captured"
+                log(
+                    f"{prefix}fresh drop captured ({pass_alerts} alert(s)); exiting Express Fast-Lane early for immediate state commit",
+                    notifier.topic,
+                )
+                break
+    finally:
+        if store.save_all(ALL_PROVIDER_NAMES, _now()):
+            state_changed = True
+
+    return {
+        "passes_completed": passes_completed,
+        "total_alerts": total_alerts,
+        "abort_reason": abort_reason,
+        "state_changed": state_changed,
     }
 
 
@@ -545,12 +781,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--duration-minutes", type=int, default=None)
     parser.add_argument("--allow-ip-handoff", action="store_true")
     parser.add_argument("--send-test-alert", action="store_true")
+    parser.add_argument("--express-loop", action="store_true")
     parser.add_argument("--state-dir", default="state")
     parser.add_argument("--dry-run", action="store_true")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    run_start_mono = time.monotonic()
     args = build_arg_parser().parse_args(argv)
     providers = parse_provider_list(args.providers)
     topic = os.environ.get("NTFY_TOPIC", "").strip()
@@ -573,6 +811,21 @@ def main(argv: list[str] | None = None) -> int:
         )
         retry_needed = bool(outcome["handoff"])
         remaining_minutes = int(outcome["handoff_minutes"])
+
+        if (
+            args.mode == "sweep"
+            and args.express_loop
+            and not args.send_test_alert
+            and set(providers) == set(ALL_PROVIDER_NAMES)
+            and not retry_needed
+        ):
+            if outcome["total_alerts"] > 0:
+                log(
+                    f"[express] T+0s captured {outcome['total_alerts']} alert(s); skipping Express passes for immediate state commit",
+                    topic,
+                )
+            else:
+                run_express_fast_lane(store, notifier, run_start_mono=run_start_mono)
     elif args.mode == "burst_morning":
         dur = clamp_duration_minutes(args.duration_minutes, default=36)
         retry_needed, remaining_minutes = run_burst_morning(

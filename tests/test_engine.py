@@ -612,6 +612,216 @@ class TestAntiSpamShields(unittest.TestCase):
             self.assertFalse(out_re["state_changed"])
             self.assertEqual(state_after_drop, {p.name: p.read_bytes() for p in state_dir.glob("*.json")})
 
+    def test_fast_first_streaming_alerts_freeussms_before_anosim_fetches(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            events: list[str] = []
+
+            class TimelineNotifier(RecordingNotifier):
+                def send_payload(self, payload: dict) -> tuple[bool, int, str]:
+                    events.append(f"alert:{payload['actions'][1]['value']}")
+                    return super().send_payload(payload)
+
+            class TimelineAdapter(BaseAdapter):
+                def __init__(self, name: str, recs: list[NumberRecord]) -> None:
+                    self.name = name
+                    self._recs = recs
+
+                def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
+                    events.append(f"fetch:{self.name}")
+                    return AdapterFetchResult(self.name, list(self._recs), complete_fetch=True)
+
+            notifier = TimelineNotifier()
+            f_rec = NumberRecord("freeussms", "+15167770001", "US", "https://freeussms.com/numbers/15167770001/", None, 0)
+            a_rec = NumberRecord("anosim", "+447460770002", "GB", "https://anosim.net/online-sms/unitedkingdom/447460770002", None, 0)
+            adapters = {
+                "proxied": TimelineAdapter("proxied", []),
+                "temp_number": TimelineAdapter("temp_number", []),
+                "anosim": TimelineAdapter("anosim", [a_rec]),
+                "freeussms": TimelineAdapter("freeussms", [f_rec]),
+            }
+
+            out = radar.run_single_pass(
+                ["proxied", "temp_number", "anosim", "freeussms"],
+                store,
+                notifier,
+                mode="sweep",
+                now_utc=NOW,
+                adapters=adapters,
+            )
+            self.assertEqual(out["total_alerts"], 2)
+            # Fast-first fetch order: freeussms -> temp_number -> proxied -> anosim
+            fetch_seq = [e.split(":")[1] for e in events if e.startswith("fetch:")]
+            self.assertEqual(fetch_seq, ["freeussms", "temp_number", "proxied", "anosim"])
+            # FreeUSSMS alert MUST fire BEFORE anosim even starts fetching!
+            self.assertLess(events.index("alert:+15167770001"), events.index("fetch:anosim"))
+
+    def test_express_fast_lane_quiet_passes_preserve_active_count_and_zero_commits(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            state_dir = Path(td)
+            store = StateStore(state_dir)
+            # Seed 80 active anosim numbers + 1 freeussms number
+            anosim_80 = [
+                NumberRecord("anosim", f"+491761527{i:04d}", "DE", f"https://anosim.net/online-sms/germany/491761527{i:04d}", None, 5)
+                for i in range(80)
+            ]
+            f_existing = [
+                NumberRecord("freeussms", "+15163470001", "US", "https://freeussms.com/numbers/15163470001/", None, 4)
+            ]
+            seed_adapters = {
+                "proxied": StubAdapter("proxied", AdapterFetchResult("proxied", [], complete_fetch=True)),
+                "temp_number": StubAdapter("temp_number", AdapterFetchResult("temp_number", [], complete_fetch=True)),
+                "anosim": StubAdapter("anosim", AdapterFetchResult("anosim", anosim_80, complete_fetch=True)),
+                "freeussms": StubAdapter("freeussms", AdapterFetchResult("freeussms", f_existing, complete_fetch=True)),
+            }
+            radar.run_single_pass(list(seed_adapters.keys()), store, RecordingNotifier(), mode="seed", now_utc=NOW, adapters=seed_adapters)
+            self.assertEqual(store.get_provider("anosim")["activeCount"], 80)
+            before_bytes = {p.name: p.read_bytes() for p in state_dir.glob("*.json")}
+
+            clock = {"dt": datetime(2026, 12, 3, 10, 0, 25, tzinfo=timezone.utc), "mono": 25.0}
+            sleeps: list[float] = []
+            anosim_targets: list[list[str] | None] = []
+
+            class ExpressStub(BaseAdapter):
+                def __init__(self, name: str, recs: list[NumberRecord]) -> None:
+                    self.name = name
+                    self._recs = recs
+
+                def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
+                    if self.name == "anosim":
+                        anosim_targets.append(list(target_isos) if target_isos is not None else None)
+                        return AdapterFetchResult("anosim", list(self._recs), complete_fetch=False)
+                    return AdapterFetchResult(self.name, list(self._recs), complete_fetch=True)
+
+            def fake_sleep(sec: float) -> None:
+                sleeps.append(round(sec, 2))
+                clock["mono"] += sec
+                clock["dt"] += timedelta(seconds=sec)
+
+            express_adapters = {
+                "freeussms": ExpressStub("freeussms", f_existing),
+                "anosim": ExpressStub("anosim", anosim_80[:27]),
+            }
+            notifier = RecordingNotifier()
+            res = radar.run_express_fast_lane(
+                store,
+                notifier,
+                run_start_mono=0.0,
+                now_fn=lambda: clock["dt"],
+                sleep_fn=fake_sleep,
+                monotonic_fn=lambda: clock["mono"],
+                adapters=express_adapters,
+            )
+            self.assertEqual(res["passes_completed"], 2)
+            self.assertEqual(res["total_alerts"], 0)
+            self.assertIsNone(res["abort_reason"])
+            self.assertFalse(res["state_changed"])
+            self.assertEqual(sleeps, [60.0, 85.0])
+            self.assertEqual(anosim_targets, [["US", "GB", "CA", "AU"], ["US", "GB", "CA", "AU"]])
+            self.assertEqual(store.get_provider("anosim")["activeCount"], 80)
+            self.assertEqual(before_bytes, {p.name: p.read_bytes() for p in state_dir.glob("*.json")})
+
+    def test_express_fast_lane_early_exit_on_drop_lockout_ceiling_and_zero_penalty_error(self) -> None:
+        # 1. Early exit on real drop at T+85s (Pass 2 skipped!)
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+            clock = {"dt": datetime(2026, 12, 3, 10, 0, 20, tzinfo=timezone.utc), "mono": 20.0}
+            f_drop = NumberRecord("freeussms", "+15169998888", "US", "https://freeussms.com/numbers/15169998888/", None, 0)
+
+            class DropAdapter(BaseAdapter):
+                def __init__(self, name: str, recs: list[NumberRecord]) -> None:
+                    self.name = name
+                    self._recs = recs
+                    self.calls = 0
+
+                def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
+                    self.calls += 1
+                    return AdapterFetchResult(self.name, list(self._recs), complete_fetch=(self.name != "anosim"))
+
+            fa = DropAdapter("freeussms", [f_drop])
+            aa = DropAdapter("anosim", [])
+            res = radar.run_express_fast_lane(
+                store, notifier, run_start_mono=0.0,
+                now_fn=lambda: clock["dt"],
+                sleep_fn=lambda s: (clock.__setitem__("mono", clock["mono"] + s), clock.__setitem__("dt", clock["dt"] + timedelta(seconds=s))),
+                monotonic_fn=lambda: clock["mono"],
+                adapters={"freeussms": fa, "anosim": aa},
+            )
+            self.assertEqual(res["passes_completed"], 1)
+            self.assertEqual(res["total_alerts"], 1)
+            self.assertEqual(res["abort_reason"], "drop_captured")
+            self.assertTrue(res["state_changed"])
+            self.assertEqual(fa.calls, 1)
+            self.assertIn("+15169998888", store.get_provider("freeussms")["seen"])
+
+        # 2. Burst-window lockout (02:25:30 UTC -> Pass 1 at 02:26:55 ok; Pass 2 at 02:28:20 blocked!)
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+            clock = {"dt": datetime(2026, 12, 3, 2, 25, 30, tzinfo=timezone.utc), "mono": 20.0}
+            self.assertTrue(radar.is_in_burst_lockout(datetime(2026, 12, 3, 2, 27, 0, tzinfo=timezone.utc)))
+            self.assertTrue(radar.is_in_burst_lockout(datetime(2026, 12, 3, 14, 27, 30, tzinfo=timezone.utc)))
+            self.assertFalse(radar.is_in_burst_lockout(datetime(2026, 12, 3, 2, 26, 59, tzinfo=timezone.utc)))
+
+            class QuietAdapter(BaseAdapter):
+                def __init__(self, name: str) -> None:
+                    self.name = name
+
+                def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
+                    return AdapterFetchResult(self.name, [], complete_fetch=(self.name != "anosim"))
+
+            res_lock = radar.run_express_fast_lane(
+                store, notifier, run_start_mono=0.0,
+                now_fn=lambda: clock["dt"],
+                sleep_fn=lambda s: (clock.__setitem__("mono", clock["mono"] + s), clock.__setitem__("dt", clock["dt"] + timedelta(seconds=s))),
+                monotonic_fn=lambda: clock["mono"],
+                adapters={"freeussms": QuietAdapter("freeussms"), "anosim": QuietAdapter("anosim")},
+            )
+            self.assertEqual(res_lock["passes_completed"], 1)
+            self.assertEqual(res_lock["abort_reason"], "burst_lockout")
+
+        # 3. 185s wall-clock ceiling aborts before any pass
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+            res_ceil = radar.run_express_fast_lane(
+                store, notifier, run_start_mono=0.0,
+                now_fn=lambda: datetime(2026, 12, 3, 10, 3, 10, tzinfo=timezone.utc),
+                sleep_fn=lambda s: None,
+                monotonic_fn=lambda: 186.0,
+                adapters={"freeussms": StubAdapter("freeussms", AdapterFetchResult("freeussms", [], True)),
+                          "anosim": StubAdapter("anosim", AdapterFetchResult("anosim", [], False))},
+            )
+            self.assertEqual(res_ceil["passes_completed"], 0)
+            self.assertEqual(res_ceil["abort_reason"], "wall_ceiling")
+
+        # 4. Transient 503 during Express Pass 1 aborts cleanly with ZERO consecutiveFailures penalty
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+            clock = {"dt": datetime(2026, 12, 3, 10, 0, 20, tzinfo=timezone.utc), "mono": 20.0}
+
+            class FailAnosim(BaseAdapter):
+                name = "anosim"
+
+                def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
+                    return AdapterFetchResult("anosim", [], complete_fetch=False, error="US:HTTP 503")
+
+            res_err = radar.run_express_fast_lane(
+                store, notifier, run_start_mono=0.0,
+                now_fn=lambda: clock["dt"],
+                sleep_fn=lambda s: (clock.__setitem__("mono", clock["mono"] + s), clock.__setitem__("dt", clock["dt"] + timedelta(seconds=s))),
+                monotonic_fn=lambda: clock["mono"],
+                adapters={
+                    "freeussms": StubAdapter("freeussms", AdapterFetchResult("freeussms", [], True)),
+                    "anosim": FailAnosim(),
+                },
+            )
+            self.assertEqual(res_err["passes_completed"], 0)
+            self.assertEqual(res_err["abort_reason"], "transient_error")
+            self.assertEqual(store.get_provider("anosim")["consecutiveFailures"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

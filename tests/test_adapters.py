@@ -315,6 +315,34 @@ class TestAnosimAdapter(unittest.TestCase):
         self.assertEqual(len(unverified), 2)
         self.assertTrue(all(r.sms_count == 0 for r in verified))
 
+    def test_anosim_tier1_slug_order_and_subset_forces_complete_fetch_false(self) -> None:
+        keys = list(ANOSIM_SLUGS.keys())
+        self.assertEqual(len(keys), 24)
+        self.assertEqual(keys[:7], ["US", "GB", "CA", "AU", "IE", "DE", "CH"])
+
+        queried_isos: list[str] = []
+        frag_us = (FIXTURES_DIR / "anosim_fragment_us.html").read_text(encoding="utf-8")
+
+        def handler(m: str, u: str, p: dict | None, h: dict | None) -> HttpResponse:
+            if "by-isoAlpha2" in u:
+                iso = (p or {}).get("isoAlpha2", "")
+                queried_isos.append(iso)
+                return HttpResponse(200, frag_us if iso == "US" else "<div></div>")
+            return HttpResponse(200, "<html><body><main>No SMS yet</main></body></html>")
+
+        res = AnosimAdapter(max_workers=2, stagger_seconds=0.0, retry_backoff_seconds=0.0).fetch(
+            FakeHttpClient(handler),
+            mode="sweep",
+            known_seen={"+12085710985"},
+            now_utc=NOW,
+            target_isos=["US", "GB", "CA", "AU"],
+        )
+        self.assertTrue(res.ok)
+        self.assertEqual(set(queried_isos), {"US", "GB", "CA", "AU"})
+        self.assertEqual(len(queried_isos), 4)
+        # Subset Express fetch MUST ALWAYS set complete_fetch=False even when 4/4 HTTP 200
+        self.assertFalse(res.complete_fetch)
+
 
 class TestHttpClientStickyCookie(unittest.TestCase):
     def test_persist_cookies_pins_successful_fallback_tier(self) -> None:
@@ -385,6 +413,26 @@ class TestFreeUSSMSAdapter(unittest.TestCase):
             res = FreeUSSMSAdapter().fetch(FakeHttpClient(handler), now_utc=NOW)
             self.assertFalse(res.ok)
             self.assertFalse(res.complete_fetch)
+
+    def test_freeussms_401_remints_session_cookie_and_recovers(self) -> None:
+        counts = {"post": 0, "get": 0}
+
+        def handler(method: str, url: str, params: dict | None, headers: dict | None) -> HttpResponse:
+            if method == "POST" and url.endswith("/catalog-session"):
+                counts["post"] += 1
+                return HttpResponse(200, '{"expires_in": 1800}')
+            if method == "GET" and url.endswith("/numbers"):
+                counts["get"] += 1
+                if counts["get"] == 1:
+                    return HttpResponse(401, '{"error":"session expired"}')
+                return HttpResponse(200, json.dumps(self.fixtures["freeussms_healthy"]))
+            return HttpResponse(404, "")
+
+        res = FreeUSSMSAdapter().fetch(FakeHttpClient(handler), mode="sweep", now_utc=NOW)
+        self.assertTrue(res.ok)
+        self.assertTrue(res.complete_fetch)
+        self.assertEqual(counts, {"post": 2, "get": 2})
+        self.assertEqual(len(res.numbers), 2)
 
 
 if __name__ == "__main__":

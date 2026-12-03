@@ -115,6 +115,7 @@ test("Cron #1 dispatches burst_morning at 02:28 UTC and burst_evening at 14:28 U
           mode: expectedMode,
           providers: "all",
           send_test_alert: "false",
+          express_loop: "false",
         });
       }
     );
@@ -163,6 +164,7 @@ test("Cron #2 (*/5) UTC minute-of-day burst-overlap guard skips 02:28–03:06 & 
       mode: "sweep",
       providers: "all",
       send_test_alert: "false",
+      express_loop: "true",
     }, `Expected sweep dispatch at ${iso}`);
     assert.equal(plan.runWatchdog, false, `Unexpected watchdog at ${iso}`);
   }
@@ -368,11 +370,12 @@ test("POST /trigger enforces fail-closed 503, 401 auth, 400 validation, and 200 
   );
   assert.equal(resp400Json.status, 400);
 
-  // 4. Invalid mode / providers / send_test_alert -> 400
+  // 4. Invalid mode / providers / send_test_alert / express_loop -> 400
   for (const qs of [
     "?mode=invalid",
     "?providers=unknown_site",
     "?send_test_alert=maybe",
+    "?express_loop=maybe",
   ]) {
     const respBad = await worker.fetch(
       new Request(`https://example.test/trigger${qs}`, {
@@ -384,7 +387,7 @@ test("POST /trigger enforces fail-closed 503, 401 auth, 400 validation, and 200 
     assert.equal(respBad.status, 400, `Expected 400 for ${qs}`);
   }
 
-  // 5. Boolean JSON body normalization (send_test_alert: true -> "true") + HTTP 204 -> 200
+  // 5. Boolean JSON body normalization (send_test_alert: true -> "true", default express_loop: "false") + HTTP 204 -> 200
   await withMockFetch(
     async () => new Response(null, { status: 204 }),
     async (calls) => {
@@ -410,19 +413,21 @@ test("POST /trigger enforces fail-closed 503, 401 auth, 400 validation, and 200 
         mode: "sweep",
         providers: "proxied,freeussms",
         send_test_alert: "true",
+        express_loop: "false",
       });
       assert.equal(calls.length, 1);
       const ghBody = JSON.parse(calls[0].init.body);
       assert.equal(ghBody.inputs.send_test_alert, "true");
+      assert.equal(ghBody.inputs.express_loop, "false");
     }
   );
 
-  // 6. Query string ?send_test_alert=true normalization
+  // 6. Query string ?send_test_alert=true&express_loop=true normalization
   await withMockFetch(
     async () => new Response(null, { status: 204 }),
     async (calls) => {
       const resp = await worker.fetch(
-        new Request("https://example.test/trigger?mode=sweep&send_test_alert=true", {
+        new Request("https://example.test/trigger?mode=sweep&send_test_alert=true&express_loop=true", {
           method: "POST",
           headers: { Authorization: `Bearer ${BASE_ENV.ADMIN_TOKEN}` },
         }),
@@ -431,6 +436,7 @@ test("POST /trigger enforces fail-closed 503, 401 auth, 400 validation, and 200 
       assert.equal(resp.status, 200);
       const ghBody = JSON.parse(calls[0].init.body);
       assert.equal(ghBody.inputs.send_test_alert, "true");
+      assert.equal(ghBody.inputs.express_loop, "true");
     }
   );
 });

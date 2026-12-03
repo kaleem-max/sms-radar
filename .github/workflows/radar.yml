@@ -23,6 +23,11 @@ on:
         required: false
         default: false
         type: boolean
+      express_loop:
+        description: Enable Strategy 4 Express Fast-Lane (T+85s & T+170s freeussms + anosim Tier-1 passes)
+        required: false
+        default: "false"
+        type: string
 
 permissions: {}
 
@@ -54,6 +59,7 @@ jobs:
           providers: ${{ inputs.providers }}
           allow_ip_handoff: "true"
           send_test_alert: ${{ inputs.send_test_alert }}
+          express_loop: ${{ inputs.express_loop }}
           ntfy_topic: ${{ secrets.NTFY_TOPIC }}
 
   attempt_2:
@@ -82,6 +88,7 @@ jobs:
           duration_minutes: ${{ needs.attempt_1.outputs.remaining_minutes }}
           allow_ip_handoff: "true"
           send_test_alert: ${{ inputs.send_test_alert }}
+          express_loop: ${{ inputs.express_loop }}
           ntfy_topic: ${{ secrets.NTFY_TOPIC }}
 
   attempt_3:
@@ -107,4 +114,5 @@ jobs:
           duration_minutes: ${{ needs.attempt_2.outputs.remaining_minutes }}
           allow_ip_handoff: "false"
           send_test_alert: ${{ inputs.send_test_alert }}
+          express_loop: ${{ inputs.express_loop }}
           ntfy_topic: ${{ secrets.NTFY_TOPIC }}

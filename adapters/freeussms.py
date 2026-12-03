@@ -77,6 +77,19 @@ class FreeUSSMSAdapter(BaseAdapter):
 
         # Step 2: Fetch 12.4 KB JSON list of all live physical US SIMs
         num_resp = client.get(NUMBERS_URL, headers={"Referer": "https://freeussms.com/"})
+        # Belt-and-suspenders: if a reused session cookie ever expires (HTTP 401), re-mint once
+        if num_resp.status == 401 and not num_resp.cf_challenged:
+            remint = client.post(SESSION_URL, headers=CATALOG_HEADERS)
+            if remint.cf_challenged:
+                return AdapterFetchResult(
+                    provider=self.name,
+                    numbers=[],
+                    complete_fetch=False,
+                    cf_challenged=True,
+                    error=f"catalog-session re-mint Cloudflare challenge HTTP {remint.status}",
+                )
+            if remint.ok:
+                num_resp = client.get(NUMBERS_URL, headers={"Referer": "https://freeussms.com/"})
         if num_resp.cf_challenged:
             return AdapterFetchResult(
                 provider=self.name,

@@ -148,6 +148,7 @@ export async function dispatchWorkflow(env, inputs) {
           mode: inputs.mode,
           providers: inputs.providers,
           send_test_alert: inputs.send_test_alert,
+          express_loop: inputs.express_loop ?? "false",
         },
       }),
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -337,13 +338,13 @@ export function planCronActions(cron, scheduledTime) {
   if (cron === CRON_BURST) {
     if (utcHour === 2) {
       return {
-        dispatch: { mode: "burst_morning", providers: "all", send_test_alert: "false" },
+        dispatch: { mode: "burst_morning", providers: "all", send_test_alert: "false", express_loop: "false" },
         runWatchdog: false,
       };
     }
     if (utcHour === 14) {
       return {
-        dispatch: { mode: "burst_evening", providers: "all", send_test_alert: "false" },
+        dispatch: { mode: "burst_evening", providers: "all", send_test_alert: "false", express_loop: "false" },
         runWatchdog: false,
       };
     }
@@ -361,7 +362,7 @@ export function planCronActions(cron, scheduledTime) {
 
     const dispatch = inBurstOverlap
       ? null
-      : { mode: "sweep", providers: "all", send_test_alert: "false" };
+      : { mode: "sweep", providers: "all", send_test_alert: "false", express_loop: "true" };
 
     // Aligned 4-hour Watchdog on 01:00, 05:00, 09:00, 13:00, 17:00, 21:00 UTC
     const shouldRunWatchdog = utcMinute === 0 && utcHour % 4 === 1;
@@ -420,11 +421,29 @@ export function parseTriggerInputs(url, bodyObj = null) {
     }
   }
 
+  const rawExpress =
+    bodyObj && bodyObj.express_loop !== undefined
+      ? bodyObj.express_loop
+      : url.searchParams.get("express_loop") ?? "false";
+
+  let expressLoop;
+  if (typeof rawExpress === "boolean") {
+    expressLoop = rawExpress ? "true" : "false";
+  } else {
+    const s = String(rawExpress).trim().toLowerCase();
+    if (s === "true" || s === "false") {
+      expressLoop = s;
+    } else {
+      return { error: "Invalid express_loop. Expected boolean or 'true'/'false'." };
+    }
+  }
+
   return {
     inputs: {
       mode,
       providers: normalizedProviders,
       send_test_alert: sendTestAlert,
+      express_loop: expressLoop,
     },
   };
 }
@@ -468,7 +487,7 @@ async function handleTrigger(request, env) {
     return jsonResponse({ error: parsedInputs.error }, 400);
   }
 
-  const { mode, providers, send_test_alert } = parsedInputs.inputs;
+  const { mode, providers, send_test_alert, express_loop } = parsedInputs.inputs;
   const result = await dispatchWorkflow(env, parsedInputs.inputs);
   if (!result.ok) {
     const status = result.status === 503 ? 503 : 502;
@@ -481,6 +500,7 @@ async function handleTrigger(request, env) {
       mode,
       providers,
       send_test_alert,
+      express_loop,
     },
     200
   );
