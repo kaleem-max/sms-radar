@@ -24,7 +24,7 @@ on:
         default: false
         type: boolean
       express_loop:
-        description: Enable Strategy 4 Express Fast-Lane (T+85s & T+170s freeussms + anosim Tier-1 passes)
+        description: Enable Strategy 4 Express Fast-Lane (T+85s & T+170s freeussms + temp_number passes)
         required: false
         default: "false"
         type: string

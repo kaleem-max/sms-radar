@@ -668,9 +668,12 @@ class TestAntiSpamShields(unittest.TestCase):
             f_existing = [
                 NumberRecord("freeussms", "+15163470001", "US", "https://freeussms.com/numbers/15163470001/", None, 4)
             ]
+            tn_existing = [
+                NumberRecord("temp_number", "+447460000001", "GB", "https://temp-number.com/temporary-numbers/united-kingdom/447460000001", NOW - timedelta(minutes=10), 2)
+            ]
             seed_adapters = {
                 "proxied": StubAdapter("proxied", AdapterFetchResult("proxied", [], complete_fetch=True)),
-                "temp_number": StubAdapter("temp_number", AdapterFetchResult("temp_number", [], complete_fetch=True)),
+                "temp_number": StubAdapter("temp_number", AdapterFetchResult("temp_number", tn_existing, complete_fetch=True)),
                 "anosim": StubAdapter("anosim", AdapterFetchResult("anosim", anosim_80, complete_fetch=True)),
                 "freeussms": StubAdapter("freeussms", AdapterFetchResult("freeussms", f_existing, complete_fetch=True)),
             }
@@ -680,7 +683,7 @@ class TestAntiSpamShields(unittest.TestCase):
 
             clock = {"dt": datetime(2026, 12, 3, 10, 0, 25, tzinfo=timezone.utc), "mono": 25.0}
             sleeps: list[float] = []
-            anosim_targets: list[list[str] | None] = []
+            polled_providers: list[str] = []
 
             class ExpressStub(BaseAdapter):
                 def __init__(self, name: str, recs: list[NumberRecord]) -> None:
@@ -688,9 +691,7 @@ class TestAntiSpamShields(unittest.TestCase):
                     self._recs = recs
 
                 def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
-                    if self.name == "anosim":
-                        anosim_targets.append(list(target_isos) if target_isos is not None else None)
-                        return AdapterFetchResult("anosim", list(self._recs), complete_fetch=False)
+                    polled_providers.append(self.name)
                     return AdapterFetchResult(self.name, list(self._recs), complete_fetch=True)
 
             def fake_sleep(sec: float) -> None:
@@ -700,7 +701,8 @@ class TestAntiSpamShields(unittest.TestCase):
 
             express_adapters = {
                 "freeussms": ExpressStub("freeussms", f_existing),
-                "anosim": ExpressStub("anosim", anosim_80[:27]),
+                "temp_number": ExpressStub("temp_number", tn_existing),
+                "anosim": ExpressStub("anosim", anosim_80),
             }
             notifier = RecordingNotifier()
             res = radar.run_express_fast_lane(
@@ -717,7 +719,8 @@ class TestAntiSpamShields(unittest.TestCase):
             self.assertIsNone(res["abort_reason"])
             self.assertFalse(res["state_changed"])
             self.assertEqual(sleeps, [60.0, 85.0])
-            self.assertEqual(anosim_targets, [["US", "GB", "CA", "AU"], ["US", "GB", "CA", "AU"]])
+            # Same-IP Express passes poll ONLY zero-throttle freeussms + temp_number (never anosim!)
+            self.assertEqual(polled_providers, ["freeussms", "temp_number", "freeussms", "temp_number"])
             self.assertEqual(store.get_provider("anosim")["activeCount"], 80)
             self.assertEqual(before_bytes, {p.name: p.read_bytes() for p in state_dir.glob("*.json")})
 
@@ -737,16 +740,16 @@ class TestAntiSpamShields(unittest.TestCase):
 
                 def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
                     self.calls += 1
-                    return AdapterFetchResult(self.name, list(self._recs), complete_fetch=(self.name != "anosim"))
+                    return AdapterFetchResult(self.name, list(self._recs), complete_fetch=True)
 
             fa = DropAdapter("freeussms", [f_drop])
-            aa = DropAdapter("anosim", [])
+            ta = DropAdapter("temp_number", [])
             res = radar.run_express_fast_lane(
                 store, notifier, run_start_mono=0.0,
                 now_fn=lambda: clock["dt"],
                 sleep_fn=lambda s: (clock.__setitem__("mono", clock["mono"] + s), clock.__setitem__("dt", clock["dt"] + timedelta(seconds=s))),
                 monotonic_fn=lambda: clock["mono"],
-                adapters={"freeussms": fa, "anosim": aa},
+                adapters={"freeussms": fa, "temp_number": ta},
             )
             self.assertEqual(res["passes_completed"], 1)
             self.assertEqual(res["total_alerts"], 1)
@@ -769,14 +772,14 @@ class TestAntiSpamShields(unittest.TestCase):
                     self.name = name
 
                 def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
-                    return AdapterFetchResult(self.name, [], complete_fetch=(self.name != "anosim"))
+                    return AdapterFetchResult(self.name, [], complete_fetch=True)
 
             res_lock = radar.run_express_fast_lane(
                 store, notifier, run_start_mono=0.0,
                 now_fn=lambda: clock["dt"],
                 sleep_fn=lambda s: (clock.__setitem__("mono", clock["mono"] + s), clock.__setitem__("dt", clock["dt"] + timedelta(seconds=s))),
                 monotonic_fn=lambda: clock["mono"],
-                adapters={"freeussms": QuietAdapter("freeussms"), "anosim": QuietAdapter("anosim")},
+                adapters={"freeussms": QuietAdapter("freeussms"), "temp_number": QuietAdapter("temp_number")},
             )
             self.assertEqual(res_lock["passes_completed"], 1)
             self.assertEqual(res_lock["abort_reason"], "burst_lockout")
@@ -791,7 +794,7 @@ class TestAntiSpamShields(unittest.TestCase):
                 sleep_fn=lambda s: None,
                 monotonic_fn=lambda: 186.0,
                 adapters={"freeussms": StubAdapter("freeussms", AdapterFetchResult("freeussms", [], True)),
-                          "anosim": StubAdapter("anosim", AdapterFetchResult("anosim", [], False))},
+                          "temp_number": StubAdapter("temp_number", AdapterFetchResult("temp_number", [], True))},
             )
             self.assertEqual(res_ceil["passes_completed"], 0)
             self.assertEqual(res_ceil["abort_reason"], "wall_ceiling")
@@ -802,11 +805,11 @@ class TestAntiSpamShields(unittest.TestCase):
             notifier = RecordingNotifier()
             clock = {"dt": datetime(2026, 12, 3, 10, 0, 20, tzinfo=timezone.utc), "mono": 20.0}
 
-            class FailAnosim(BaseAdapter):
-                name = "anosim"
+            class FailTemp(BaseAdapter):
+                name = "temp_number"
 
                 def fetch(self, client, mode="sweep", known_seen=None, now_utc=None, target_isos=None) -> AdapterFetchResult:
-                    return AdapterFetchResult("anosim", [], complete_fetch=False, error="US:HTTP 503")
+                    return AdapterFetchResult("temp_number", [], complete_fetch=False, error="HTTP 503")
 
             res_err = radar.run_express_fast_lane(
                 store, notifier, run_start_mono=0.0,
@@ -815,12 +818,12 @@ class TestAntiSpamShields(unittest.TestCase):
                 monotonic_fn=lambda: clock["mono"],
                 adapters={
                     "freeussms": StubAdapter("freeussms", AdapterFetchResult("freeussms", [], True)),
-                    "anosim": FailAnosim(),
+                    "temp_number": FailTemp(),
                 },
             )
             self.assertEqual(res_err["passes_completed"], 0)
             self.assertEqual(res_err["abort_reason"], "transient_error")
-            self.assertEqual(store.get_provider("anosim")["consecutiveFailures"], 0)
+            self.assertEqual(store.get_provider("temp_number")["consecutiveFailures"], 0)
 
 
 if __name__ == "__main__":

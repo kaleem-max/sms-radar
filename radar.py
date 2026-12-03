@@ -31,6 +31,11 @@ from core.state import (
 ALL_PROVIDER_NAMES = list(ALL_ADAPTERS.keys())
 FAST_FIRST_PROVIDER_ORDER: tuple[str, ...] = ("freeussms", "temp_number", "proxied", "anosim")
 EXPRESS_ANOSIM_ISOS: tuple[str, ...] = ("US", "GB", "CA", "AU")
+# Empirically calibrated from live run 47075128824: anosim.net IIS/Plesk enforces a ~25 req/IP
+# rolling window (consumed by the 24-fragment T+0s sweep), so same-IP Express passes poll only
+# zero-throttle fast providers (freeussms ~0.40s + temp_number ~0.55s) while anosim runs cleanly
+# on a fresh Azure runner IP every 5 minutes with zero HTTP 503s.
+EXPRESS_FAST_PROVIDERS: tuple[str, ...] = ("freeussms", "temp_number")
 EXPRESS_PASS_OFFSETS_SECONDS: tuple[float, ...] = (85.0, 170.0)
 EXPRESS_WALL_CEILING_SECONDS: float = 185.0
 
@@ -426,14 +431,17 @@ def run_express_fast_lane(
     adapters: dict[str, BaseAdapter] | None = None,
     client_factory: Any = None,
 ) -> dict[str, Any]:
-    """Strategy 4 Express Fast-Lane: T+85s & T+170s passes on freeussms + anosim Tier-1 (US/GB/CA/AU).
+    """Strategy 4 Express Fast-Lane: T+85s & T+170s passes on zero-throttle fast providers.
+
+    Polls freeussms (2 JSON calls, ~0.40s) + temp_number (1 SSR GET, ~0.55s) on T+85s & T+170s.
+    Intentionally excludes anosim from same-IP Express retries because anosim.net IIS/Plesk enforces
+    a ~25 req/IP rolling window already filled by the 24-country T+0s sweep.
 
     Hard guardrails:
     - Burst-window lockout (02:27–03:06 & 14:27–14:52 UTC) checked before sleep and upon wake
     - 185s hard wall-clock ceiling so job finishes cleanly before next */5 cron tick
     - Early exit on first real drop for immediate state commit
     - Transient errors abort remaining Express passes with ZERO consecutiveFailures penalty
-    - Subset Anosim fetches enforce complete_fetch=False -> zero pruning & zero activeCount churn
     """
     _now = now_fn or (lambda: datetime.now(timezone.utc))
     _sleep = sleep_fn or time.sleep
@@ -500,62 +508,46 @@ def run_express_fast_lane(
 
             prefix = f"[express pass={pass_idx}/2] "
             pass_alerts = 0
+            aborted_mid_pass = False
 
-            # 1. FreeUSSMS (2 HTTP calls, fresh sticky-cookie session per pass)
-            res_f = fetch_single_provider(
-                "freeussms",
-                store,
-                mode="sweep",
-                now_utc=pass_now,
-                adapters=adapters,
-                client_factory=client_factory,
-            )
-            if not res_f.ok:
-                abort_reason = "transient_error"
-                log(
-                    f"{prefix}transient error on freeussms ({res_f.error}); aborting remaining express passes (zero failure penalty)",
-                    notifier.topic,
+            for pname in EXPRESS_FAST_PROVIDERS:
+                if (_mono() - run_start_mono) >= EXPRESS_WALL_CEILING_SECONDS:
+                    abort_reason = "wall_ceiling"
+                    log(f"{prefix}wall ceiling reached before {pname}; saving and exiting", notifier.topic)
+                    aborted_mid_pass = True
+                    break
+
+                res = fetch_single_provider(
+                    pname,
+                    store,
+                    mode="sweep",
+                    now_utc=pass_now,
+                    adapters=adapters,
+                    client_factory=client_factory,
                 )
-                break
-            sf = process_provider_result(res_f, store, notifier, mode="sweep", now_utc=pass_now, log_prefix=prefix)
-            pass_alerts += int(sf["alerts_sent"])
+                if not res.ok:
+                    abort_reason = "transient_error"
+                    log(
+                        f"{prefix}transient error on {pname} ({res.error}); aborting remaining express passes (zero failure penalty)",
+                        notifier.topic,
+                    )
+                    aborted_mid_pass = True
+                    break
 
-            if (_mono() - run_start_mono) >= EXPRESS_WALL_CEILING_SECONDS:
-                abort_reason = "wall_ceiling"
-                log(f"{prefix}wall ceiling reached before anosim-express; saving and exiting", notifier.topic)
+                summary = process_provider_result(
+                    res,
+                    store,
+                    notifier,
+                    mode="sweep",
+                    now_utc=pass_now,
+                    log_prefix=prefix,
+                )
+                pass_alerts += int(summary["alerts_sent"])
+
+            if aborted_mid_pass:
                 if pass_alerts > 0:
                     total_alerts += pass_alerts
                 break
-
-            # 2. Anosim Express Tier-1 subset (US, GB, CA, AU -> complete_fetch=False strictly enforced)
-            res_a = fetch_single_provider(
-                "anosim",
-                store,
-                mode="sweep",
-                now_utc=pass_now,
-                adapters=adapters,
-                client_factory=client_factory,
-                target_isos=list(EXPRESS_ANOSIM_ISOS),
-            )
-            if not res_a.ok:
-                abort_reason = "transient_error"
-                log(
-                    f"{prefix}transient error on anosim-express ({res_a.error}); aborting remaining express passes (zero failure penalty)",
-                    notifier.topic,
-                )
-                if pass_alerts > 0:
-                    total_alerts += pass_alerts
-                break
-            sa = process_provider_result(
-                res_a,
-                store,
-                notifier,
-                mode="sweep",
-                now_utc=pass_now,
-                log_prefix=prefix,
-                provider_label="anosim-express",
-            )
-            pass_alerts += int(sa["alerts_sent"])
 
             passes_completed += 1
             total_alerts += pass_alerts

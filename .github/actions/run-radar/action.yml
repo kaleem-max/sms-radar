@@ -23,7 +23,7 @@ inputs:
     required: false
     default: "false"
   express_loop:
-    description: Enable Express Fast-Lane (T+85s & T+170s passes on freeussms + anosim Tier-1)
+    description: Enable Express Fast-Lane (T+85s & T+170s passes on freeussms + temp_number)
     required: false
     default: "false"
   ntfy_topic:
