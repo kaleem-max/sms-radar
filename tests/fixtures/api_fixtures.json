@@ -4,8 +4,8 @@
     "activeNumberCounts": {"US": 1, "CH": 1, "IL": 1, "NL": 0}
   },
   "proxied_service1_countries": {
-    "items": ["US", "CZ", "UA"],
-    "activeNumberCounts": {"US": 1, "CZ": 1, "UA": 1}
+    "items": ["US", "CZ", "UA", "MX"],
+    "activeNumberCounts": {"US": 1, "CZ": 1, "UA": 1, "MX": 1}
   },
   "proxied_service2_ch": {
     "page": 1,
@@ -74,6 +74,21 @@
         "createdAt": "2026-12-02T14:40:00.000Z",
         "updatedAt": "2026-12-02T14:40:00.000Z",
         "phoneNumber": "+420606310995"
+      }
+    ]
+  },
+  "proxied_service1_ua": {
+    "page": 1,
+    "total": 1,
+    "limit": 50,
+    "items": [
+      {
+        "_id": "6b07a0b00c960ad77d946849",
+        "status": "active",
+        "countryIso": "UA",
+        "createdAt": "2026-12-02T14:45:00.000Z",
+        "updatedAt": "2026-12-02T14:45:00.000Z",
+        "phoneNumber": "+380947100189"
       }
     ]
   },

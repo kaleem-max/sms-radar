@@ -559,6 +559,10 @@
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "anosim"
   },
+  "+353899820160": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
+  },
   "+358414005036": {
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "anosim"
@@ -631,6 +635,22 @@
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "anosim"
   },
+  "+37128297047": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
+  },
+  "+380756234909": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
+  },
+  "+380947100146": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "proxied"
+  },
+  "+380947100189": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "proxied"
+  },
   "+38665703982": {
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "anosim"
@@ -654,6 +674,10 @@
   "+393780488499": {
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "proxied"
+  },
+  "+40783802376": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
   },
   "+41784635827": {
     "firstSeenAt": "2026-12-02T17:18:25Z",
@@ -898,5 +922,41 @@
   "+4917689827825": {
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "anosim"
+  },
+  "+5511910866651": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
+  },
+  "+61480008035": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "proxied"
+  },
+  "+61480024319": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
+  },
+  "+61480090273": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "proxied"
+  },
+  "+61480801096": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
+  },
+  "+85244581962": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
+  },
+  "+85257040409": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "anosim"
+  },
+  "+85295097701": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "proxied"
+  },
+  "+85297479310": {
+    "firstSeenAt": "2026-12-03T03:47:29Z",
+    "provider": "proxied"
   }
 }

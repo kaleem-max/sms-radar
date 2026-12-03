@@ -13,7 +13,7 @@ from datetime import timedelta, timezone
 MAX_ALERT_AGE_HOURS = 6
 MAX_ALERT_SMS_COUNT = 60
 SEEN_RETENTION_DAYS = 60
-MAX_ALERTS_PER_PROVIDER_SWEEP = 6
+MAX_ALERTS_PER_PROVIDER_SWEEP = 8
 ALERT_PACE_SECONDS = 0.6
 PROVIDER_FAILURE_ALERT_THRESHOLD = 5
 
@@ -29,36 +29,57 @@ PROVIDER_DISPLAY_NAMES: dict[str, str] = {
 
 
 @dataclass(frozen=True)
-class CountryInfo:
+class CountrySpec:
     iso2: str
     name: str
     flag: str
     dial_code: str
-    priority: int
+    tier: int
+    ntfy_priority: int
+
+    @property
+    def priority(self) -> int:
+        return self.ntfy_priority
 
 
-# Tier-1 Country Allowlist (exact name, Unicode flag, numeric dial code, ntfy priority)
-ALLOWED_COUNTRIES: dict[str, CountryInfo] = {
-    "US": CountryInfo("US", "USA", "\U0001f1fa\U0001f1f8", "1", 5),
-    "CA": CountryInfo("CA", "Canada", "\U0001f1e8\U0001f1e6", "1", 4),
-    "GB": CountryInfo("GB", "UK", "\U0001f1ec\U0001f1e7", "44", 4),
-    "DE": CountryInfo("DE", "Germany", "\U0001f1e9\U0001f1ea", "49", 4),
-    "NL": CountryInfo("NL", "Netherlands", "\U0001f1f3\U0001f1f1", "31", 4),
-    "FI": CountryInfo("FI", "Finland", "\U0001f1eb\U0001f1ee", "358", 4),
-    "CH": CountryInfo("CH", "Switzerland", "\U0001f1e8\U0001f1ed", "41", 4),
-    "IT": CountryInfo("IT", "Italy", "\U0001f1ee\U0001f1f9", "39", 4),
-    "FR": CountryInfo("FR", "France", "\U0001f1eb\U0001f1f7", "33", 4),
-    "SE": CountryInfo("SE", "Sweden", "\U0001f1f8\U0001f1ea", "46", 4),
-    "PL": CountryInfo("PL", "Poland", "\U0001f1f5\U0001f1f1", "48", 4),
-    "CZ": CountryInfo("CZ", "Czechia", "\U0001f1e8\U0001f1ff", "420", 4),
-    "AT": CountryInfo("AT", "Austria", "\U0001f1e6\U0001f1f9", "43", 4),
-    "BE": CountryInfo("BE", "Belgium", "\U0001f1e7\U0001f1ea", "32", 4),
-    "PT": CountryInfo("PT", "Portugal", "\U0001f1f5\U0001f1f9", "351", 4),
-    "ES": CountryInfo("ES", "Spain", "\U0001f1ea\U0001f1f8", "34", 4),
-    "DK": CountryInfo("DK", "Denmark", "\U0001f1e9\U0001f1f0", "45", 4),
-    "EE": CountryInfo("EE", "Estonia", "\U0001f1ea\U0001f1ea", "372", 4),
-    "LT": CountryInfo("LT", "Lithuania", "\U0001f1f1\U0001f1f9", "370", 4),
-    "SI": CountryInfo("SI", "Slovenia", "\U0001f1f8\U0001f1ee", "386", 4),
+# Backward-compatible alias
+CountryInfo = CountrySpec
+
+
+# 4-Tier Country Allowlist (28 approved markets; excludes IN, GE, IL, AF, MX, PR & sanctioned prefixes)
+ALLOWED_COUNTRIES: dict[str, CountrySpec] = {
+    # Tier 1 (Urgent — ntfy priority 5)
+    "US": CountrySpec("US", "USA", "\U0001f1fa\U0001f1f8", "1", 1, 5),
+    # Tier 2 (High — Western & Core EU — ntfy priority 4)
+    "GB": CountrySpec("GB", "UK", "\U0001f1ec\U0001f1e7", "44", 2, 4),
+    "CA": CountrySpec("CA", "Canada", "\U0001f1e8\U0001f1e6", "1", 2, 4),
+    "AU": CountrySpec("AU", "Australia", "\U0001f1e6\U0001f1fa", "61", 2, 4),
+    "IE": CountrySpec("IE", "Ireland", "\U0001f1ee\U0001f1ea", "353", 2, 4),
+    "DE": CountrySpec("DE", "Germany", "\U0001f1e9\U0001f1ea", "49", 2, 4),
+    "CH": CountrySpec("CH", "Switzerland", "\U0001f1e8\U0001f1ed", "41", 2, 4),
+    "FR": CountrySpec("FR", "France", "\U0001f1eb\U0001f1f7", "33", 2, 4),
+    "IT": CountrySpec("IT", "Italy", "\U0001f1ee\U0001f1f9", "39", 2, 4),
+    "SE": CountrySpec("SE", "Sweden", "\U0001f1f8\U0001f1ea", "46", 2, 4),
+    "FI": CountrySpec("FI", "Finland", "\U0001f1eb\U0001f1ee", "358", 2, 4),
+    "ES": CountrySpec("ES", "Spain", "\U0001f1ea\U0001f1f8", "34", 2, 4),
+    "AT": CountrySpec("AT", "Austria", "\U0001f1e6\U0001f1f9", "43", 2, 4),
+    "BE": CountrySpec("BE", "Belgium", "\U0001f1e7\U0001f1ea", "32", 2, 4),
+    "DK": CountrySpec("DK", "Denmark", "\U0001f1e9\U0001f1f0", "45", 2, 4),
+    "PT": CountrySpec("PT", "Portugal", "\U0001f1f5\U0001f1f9", "351", 2, 4),
+    "CZ": CountrySpec("CZ", "Czechia", "\U0001f1e8\U0001f1ff", "420", 2, 4),
+    "PL": CountrySpec("PL", "Poland", "\U0001f1f5\U0001f1f1", "48", 2, 4),
+    "EE": CountrySpec("EE", "Estonia", "\U0001f1ea\U0001f1ea", "372", 2, 4),
+    "LT": CountrySpec("LT", "Lithuania", "\U0001f1f1\U0001f1f9", "370", 2, 4),
+    "SI": CountrySpec("SI", "Slovenia", "\U0001f1f8\U0001f1ee", "386", 2, 4),
+    # Tier 3 (Normal — Secondary Active Markets — ntfy priority 3)
+    "UA": CountrySpec("UA", "Ukraine", "\U0001f1fa\U0001f1e6", "380", 3, 3),
+    "RO": CountrySpec("RO", "Romania", "\U0001f1f7\U0001f1f4", "40", 3, 3),
+    "LV": CountrySpec("LV", "Latvia", "\U0001f1f1\U0001f1fb", "371", 3, 3),
+    "MT": CountrySpec("MT", "Malta", "\U0001f1f2\U0001f1f9", "356", 3, 3),
+    "BR": CountrySpec("BR", "Brazil", "\U0001f1e7\U0001f1f7", "55", 3, 3),
+    # Tier 4 (Overflow Only — High-Volume Pools — ntfy priority 3)
+    "NL": CountrySpec("NL", "Netherlands", "\U0001f1f3\U0001f1f1", "31", 4, 3),
+    "HK": CountrySpec("HK", "Hong Kong", "\U0001f1ed\U0001f1f0", "852", 4, 3),
 }
 
 
@@ -113,7 +134,9 @@ def format_phone_display(e164: str, country_iso: str) -> str:
     if dial == "41" and len(local) == 9:
         return f"+41 {local[:2]} {local[2:5]} {local[5:7]} {local[7:]}"
     if len(local) >= 8:
-        # Clean readable international grouping (e.g. +358 45 739 8123, +49 176 1527 7434)
+        # Clean readable international grouping (e.g. +852 5704 0409, +61 480 090 273, +49 176 1527 7434)
+        if len(local) == 8:
+            return f"+{dial} {local[:4]} {local[4:]}"
         if len(local) == 9:
             return f"+{dial} {local[:3]} {local[3:6]} {local[6:]}"
         if len(local) == 10:

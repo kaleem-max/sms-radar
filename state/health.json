@@ -1,6 +1,6 @@
 {
   "anosim": {
-    "activeCount": 71,
+    "activeCount": 80,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
     "lastDropAt": null,
@@ -14,7 +14,7 @@
     "status": "healthy"
   },
   "proxied": {
-    "activeCount": 19,
+    "activeCount": 25,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
     "lastDropAt": null,

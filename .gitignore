@@ -6,6 +6,7 @@ __pycache__/
 *.log
 AUDIT_REPORT.md
 audit_bundle/
+final_polish_bundle/
 .pytest_cache/
 node_modules/
 .wrangler/

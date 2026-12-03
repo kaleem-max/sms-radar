@@ -138,26 +138,26 @@ def select_burst_alerts(
     candidates: list[NumberRecord],
     limit: int = MAX_ALERTS_PER_PROVIDER_SWEEP,
 ) -> list[NumberRecord]:
-    """Shield 5: Rank cleanest/newest numbers first, cap at limit, dispatch oldest-to-newest."""
+    """Shield 5: Select top `limit` winners by (tier, sms_count, newest), then dispatch in reverse
+    ranking order so the highest-value number (Tier-1 US / 0-SMS Virgin) lands at the top of ntfy.
+    """
     if not candidates:
         return []
-    ranked = sorted(
-        candidates,
-        key=lambda r: (
+
+    def _rank_key(r: NumberRecord) -> tuple[int, int, float, str]:
+        spec = ALLOWED_COUNTRIES.get(r.country_iso)
+        tier = spec.tier if spec is not None else 99
+        return (
+            tier,
             r.sms_count if r.sms_count is not None else 999,
             -(r.created_at.timestamp() if r.created_at else 0.0),
             r.e164,
-        ),
-    )
-    selected = ranked[:limit]
-    # Dispatch oldest-to-newest so newest arrives at top of phone notification tray
-    selected.sort(
-        key=lambda r: (
-            r.created_at.timestamp() if r.created_at else 0.0,
-            r.e164,
         )
-    )
-    return selected
+
+    ranked = sorted(candidates, key=_rank_key)
+    selected = ranked[:limit]
+    # Reverse-priority dispatch: lowest-priority winner first -> Tier-1 US / Virgin 0-SMS LAST (top of feed)
+    return list(reversed(selected))
 
 
 class StateStore:

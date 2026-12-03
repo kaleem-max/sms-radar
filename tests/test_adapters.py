@@ -78,8 +78,8 @@ class TestProxiedAdapter(unittest.TestCase):
                 return HttpResponse(200, json.dumps(self.fixtures[key]))
             if url.endswith("/service-1/get-free-sms-number-list"):
                 iso = (params or {}).get("countryIso")
-                key = "proxied_service1_us" if iso == "US" else "proxied_service1_cz"
-                return HttpResponse(200, json.dumps(self.fixtures[key]))
+                key_map = {"US": "proxied_service1_us", "CZ": "proxied_service1_cz", "UA": "proxied_service1_ua"}
+                return HttpResponse(200, json.dumps(self.fixtures[key_map[iso]]))
             if url.endswith("/service-2/get-free-sms-message-list"):
                 return HttpResponse(200, json.dumps(self.fixtures["proxied_messages_ch"]))
             return HttpResponse(404, "{}")
@@ -89,9 +89,17 @@ class TestProxiedAdapter(unittest.TestCase):
 
         self.assertTrue(res.ok)
         self.assertTrue(res.complete_fetch)
+        self.assertEqual(res.country_skipped, 2)  # IL + MX excluded
         by_e164 = {r.e164: r for r in res.numbers}
-        # 4 active Tier-1 numbers (archived CH and excluded IL/UA omitted)
-        self.assertEqual(set(by_e164.keys()), {"+41784637373", "+19157106745", "+15753316476", "+420606310995"})
+        # 5 active approved numbers (archived CH and excluded IL/MX omitted; UA now included)
+        self.assertEqual(
+            set(by_e164.keys()),
+            {"+41784637373", "+19157106745", "+15753316476", "+420606310995", "+380947100189"},
+        )
+        self.assertEqual(
+            by_e164["+380947100189"].inbox_url,
+            "https://proxied.com/online-sms/ukraine/380947100189",
+        )
 
         # Verify disjoint inbox URL paths for service-1 vs service-2
         self.assertEqual(

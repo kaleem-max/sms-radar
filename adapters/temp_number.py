@@ -19,6 +19,8 @@ TEMP_NUMBER_SLUG_TO_ISO: dict[str, str] = {
     "united-states": "US",
     "united-kingdom": "GB",
     "canada": "CA",
+    "australia": "AU",
+    "ireland": "IE",
     "netherlands": "NL",
     "germany": "DE",
     "france": "FR",
@@ -36,6 +38,12 @@ TEMP_NUMBER_SLUG_TO_ISO: dict[str, str] = {
     "portugal": "PT",
     "lithuania": "LT",
     "slovenia": "SI",
+    "ukraine": "UA",
+    "romania": "RO",
+    "latvia": "LV",
+    "malta": "MT",
+    "brazil": "BR",
+    "hong-kong": "HK",
 }
 
 HREF_NUMBER_RE = re.compile(r"/temporary-numbers/([a-z0-9\-]+)/(\d{7,15})/?$", re.I)

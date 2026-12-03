@@ -9,8 +9,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import radar
+from adapters.anosim import ANOSIM_SLUGS
 from adapters.base import AdapterFetchResult, BaseAdapter, NumberRecord
-from core.config import classify_health, extract_local_digits
+from adapters.proxied import PROXIED_SLUGS
+from adapters.temp_number import TEMP_NUMBER_SLUG_TO_ISO
+from core.config import ALLOWED_COUNTRIES, MAX_ALERTS_PER_PROVIDER_SWEEP, classify_health, extract_local_digits
 from core.notifier import NtfyNotifier, build_number_payload, scrub_secret
 from core.state import (
     StateStore,
@@ -135,7 +138,8 @@ class TestAntiSpamShields(unittest.TestCase):
             self.assertIn("+15163478904", store.get_provider("proxied")["seen"])
             self.assertIn("+15163478904", store.get_provider("anosim")["seen"])
 
-    def test_burst_cap_cleanest_top_6_all_20_saved(self) -> None:
+    def test_burst_cap_cleanest_top_8_reverse_dispatch_all_20_saved(self) -> None:
+        self.assertEqual(MAX_ALERTS_PER_PROVIDER_SWEEP, 8)
         with tempfile.TemporaryDirectory() as td:
             store = StateStore(Path(td))
             notifier = RecordingNotifier()
@@ -153,11 +157,11 @@ class TestAntiSpamShields(unittest.TestCase):
             summary = radar.process_provider_result(
                 AdapterFetchResult("temp_number", records, complete_fetch=True), store, notifier, "sweep", NOW
             )
-            self.assertEqual(summary["alerts_sent"], 6)
+            self.assertEqual(summary["alerts_sent"], 8)
             self.assertEqual(len(store.get_provider("temp_number")["seen"]), 20)
-            # Cleanest 6 are i=0..5 (sms_count 0,2,4,6,8,10), dispatched oldest-to-newest (i=0 first, i=5 last)
+            # Cleanest 8 are i=0..7 (sms_count 0..14), dispatched in reverse priority (i=7 first -> Virgin i=0 LAST on top!)
             sent_e164s = [p["actions"][1]["value"] for p in notifier.payloads]
-            self.assertEqual(sent_e164s, [f"+44746064{i:04d}" for i in range(6)])
+            self.assertEqual(sent_e164s, [f"+44746064{i:04d}" for i in range(7, -1, -1)])
 
     def test_live_safe_pruning_and_partial_fetch_guard(self) -> None:
         old_iso = to_iso_utc(NOW - timedelta(days=75))
@@ -319,7 +323,7 @@ class TestAntiSpamShields(unittest.TestCase):
                 NumberRecord("temp_number", "+4917615270000", "DE", "https://t/3", NOW - timedelta(minutes=2), sms_count=1),  # global dup
             ] + [
                 NumberRecord("temp_number", f"+44746000{i:04d}", "GB", f"https://t/g{i}", NOW - timedelta(minutes=2), sms_count=i)
-                for i in range(8)  # 8 eligible -> 6 alerted, 2 burst_cap
+                for i in range(10)  # 10 eligible -> 8 alerted, 2 burst_cap
             ]
             s_temp = radar.process_provider_result(
                 AdapterFetchResult("temp_number", noisy, complete_fetch=True, country_skipped=3),
@@ -328,11 +332,105 @@ class TestAntiSpamShields(unittest.TestCase):
                 "sweep",
                 NOW + timedelta(minutes=6),
             )
-            self.assertEqual(s_temp["alerts_sent"], 6)
+            self.assertEqual(s_temp["alerts_sent"], 8)
             self.assertEqual(
                 s_temp["skipped"],
                 {"country": 3, "sms_over_60": 1, "age_over_6h": 1, "global_dedup": 1, "burst_cap": 2},
             )
+
+    def test_morning_crowding_regression_us_uk_beat_nl_and_reverse_dispatch(self) -> None:
+        """2 US (5 SMS) + 6 UK (2 SMS) + 6 NL (0 SMS) -> US & UK win all 8 slots; Tier-1 US sent LAST (top of feed)."""
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+            batch = (
+                [
+                    NumberRecord("temp_number", f"+1226641000{i}", "US", f"https://t/us/{i}", NOW - timedelta(minutes=2 - i), sms_count=5)
+                    for i in range(2)
+                ]
+                + [
+                    NumberRecord("temp_number", f"+44746065000{i}", "GB", f"https://t/gb/{i}", NOW - timedelta(minutes=2), sms_count=2)
+                    for i in range(6)
+                ]
+                + [
+                    NumberRecord("temp_number", f"+319705802000{i}", "NL", f"https://t/nl/{i}", NOW - timedelta(minutes=1), sms_count=0)
+                    for i in range(6)
+                ]
+            )
+            summary = radar.process_provider_result(
+                AdapterFetchResult("temp_number", batch, complete_fetch=True), store, notifier, "sweep", NOW
+            )
+            self.assertEqual(summary["alerts_sent"], 8)
+            self.assertEqual(summary["skipped"]["burst_cap"], 6)
+            # All 14 saved to state
+            self.assertEqual(len(store.get_provider("temp_number")["seen"]), 14)
+
+            sent_e164s = [p["actions"][1]["value"] for p in notifier.payloads]
+            # Zero NL numbers crowded out US/UK
+            self.assertFalse(any(e.startswith("+31") for e in sent_e164s))
+            # First 6 sent are Tier-2 UK (priority 4); LAST 2 sent are Tier-1 US (priority 5, top of feed!)
+            self.assertTrue(all(e.startswith("+44") for e in sent_e164s[:6]))
+            self.assertTrue(all(e.startswith("+1") for e in sent_e164s[6:]))
+            self.assertTrue(all(p["priority"] == 4 for p in notifier.payloads[:6]))
+            self.assertTrue(all(p["priority"] == 5 for p in notifier.payloads[6:]))
+            # Absolute newest Tier-1 US (+12266410001) dispatched very last so it sits #1 at top of phone
+            self.assertEqual(sent_e164s[-1], "+12266410001")
+
+    def test_standalone_lower_tier_alerts_with_priority_3(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+            drops = [
+                NumberRecord("proxied", "+380947100146", "UA", "https://proxied.com/tools/receive-sms-online/ukraine/380947100146", NOW - timedelta(minutes=1), 0),
+                NumberRecord("anosim", "+40783802376", "RO", "https://anosim.net/online-sms/romania/40783802376", None, 0),
+                NumberRecord("temp_number", "+3197058028393", "NL", "https://temp-number.com/temporary-numbers/netherlands/3197058028393", NOW - timedelta(minutes=2), 0),
+                NumberRecord("proxied", "+85295097701", "HK", "https://proxied.com/tools/receive-sms-online/hong-kong/85295097701", NOW - timedelta(minutes=1), 0),
+            ]
+            for rec in drops:
+                s = radar.process_provider_result(
+                    AdapterFetchResult(rec.provider, [rec], complete_fetch=True), store, notifier, "sweep", NOW
+                )
+                self.assertEqual(s["alerts_sent"], 1)
+            self.assertEqual(len(notifier.payloads), 4)
+            for payload in notifier.payloads:
+                self.assertEqual(payload["priority"], 3)
+                self.assertNotIn("tags", payload)
+
+    def test_28_countries_dial_codes_slugs_and_exclusions(self) -> None:
+        self.assertEqual(len(ALLOWED_COUNTRIES), 28)
+        # Verify Copy Local dial code stripping across all 8 new countries (1-, 2-, and 3-digit dial codes)
+        dial_cases = [
+            ("+61480090273", "AU", "480090273"),
+            ("+353899820160", "IE", "899820160"),
+            ("+380947100146", "UA", "947100146"),
+            ("+40783802376", "RO", "783802376"),
+            ("+37128297047", "LV", "28297047"),
+            ("+35679001234", "MT", "79001234"),
+            ("+5511910866651", "BR", "11910866651"),
+            ("+85257040409", "HK", "57040409"),
+        ]
+        for e164, iso, expected_local in dial_cases:
+            self.assertEqual(extract_local_digits(e164, iso), expected_local)
+
+        # Every one of 28 ALLOWED_COUNTRIES has slug in Proxied & TempNumber
+        tn_isos = set(TEMP_NUMBER_SLUG_TO_ISO.values())
+        for iso, spec in ALLOWED_COUNTRIES.items():
+            self.assertIn(iso, PROXIED_SLUGS, f"Missing {iso} in PROXIED_SLUGS")
+            self.assertIn(iso, tn_isos, f"Missing {iso} in TEMP_NUMBER_SLUG_TO_ISO")
+            self.assertTrue(spec.flag, f"Missing flag for {iso}")
+            self.assertIn(spec.tier, (1, 2, 3, 4))
+            self.assertIn(spec.ntfy_priority, (3, 4, 5))
+
+        # Anosim only queries active countries (24; MT intentionally omitted due to 0 active SIMs)
+        self.assertEqual(len(ANOSIM_SLUGS), 24)
+        self.assertNotIn("MT", ANOSIM_SLUGS)
+        for iso in ANOSIM_SLUGS:
+            self.assertIn(iso, ALLOWED_COUNTRIES)
+
+        # Explicitly excluded / sanctioned markets stay excluded
+        for banned in ("IN", "GE", "IL", "AF", "MX", "PR", "RU", "BY", "IR", "KP", "SY", "CU"):
+            self.assertNotIn(banned, ALLOWED_COUNTRIES)
+            self.assertNotIn(banned, ANOSIM_SLUGS)
 
     def test_burst_morning_clamps_sleep_to_025950_and_handles_0300_delayed_start(self) -> None:
         # Case 1 (Bug #1): TempNumber captured at 02:58:20 UTC -> 120s backoff MUST clamp to 90s (02:59:50 UTC)

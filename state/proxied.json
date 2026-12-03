@@ -1,5 +1,5 @@
 {
-  "activeCount": 19,
+  "activeCount": 25,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
   "lastDropAt": null,
@@ -27,6 +27,18 @@
       "createdAt": "2026-11-08T23:59:17Z",
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": null
+    },
+    "+380947100146": {
+      "countryIso": "UA",
+      "createdAt": "2026-11-24T03:00:05Z",
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": 0
+    },
+    "+380947100189": {
+      "countryIso": "UA",
+      "createdAt": "2026-11-05T03:00:03Z",
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": 0
     },
     "+38665834228": {
       "countryIso": "SI",
@@ -117,6 +129,30 @@
       "createdAt": "2026-11-13T03:00:00Z",
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": null
+    },
+    "+61480008035": {
+      "countryIso": "AU",
+      "createdAt": "2026-11-10T03:00:05Z",
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
+    "+61480090273": {
+      "countryIso": "AU",
+      "createdAt": "2026-11-19T03:00:04Z",
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
+    "+85295097701": {
+      "countryIso": "HK",
+      "createdAt": "2026-11-13T03:00:03Z",
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": 0
+    },
+    "+85297479310": {
+      "countryIso": "HK",
+      "createdAt": "2026-11-12T03:00:04Z",
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": 0
     }
   }
 }

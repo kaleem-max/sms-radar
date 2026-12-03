@@ -18,6 +18,8 @@ PROXIED_SLUGS: dict[str, str] = {
     "US": "united-states",
     "CA": "canada",
     "GB": "united-kingdom",
+    "AU": "australia",
+    "IE": "ireland",
     "DE": "germany",
     "NL": "netherlands",
     "FI": "finland",
@@ -35,6 +37,12 @@ PROXIED_SLUGS: dict[str, str] = {
     "EE": "estonia",
     "LT": "lithuania",
     "SI": "slovenia",
+    "UA": "ukraine",
+    "RO": "romania",
+    "LV": "latvia",
+    "MT": "malta",
+    "BR": "brazil",
+    "HK": "hong-kong",
 }
 
 

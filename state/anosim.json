@@ -1,5 +1,5 @@
 {
-  "activeCount": 71,
+  "activeCount": 80,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
   "lastDropAt": null,
@@ -130,6 +130,12 @@
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": null
     },
+    "+353899820160": {
+      "countryIso": "IE",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
     "+358414005036": {
       "countryIso": "FI",
       "createdAt": null,
@@ -238,6 +244,18 @@
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": null
     },
+    "+37128297047": {
+      "countryIso": "LV",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
+    "+380756234909": {
+      "countryIso": "UA",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
     "+38665703982": {
       "countryIso": "SI",
       "createdAt": null,
@@ -248,6 +266,12 @@
       "countryIso": "IT",
       "createdAt": null,
       "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+40783802376": {
+      "countryIso": "RO",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
       "smsCount": null
     },
     "+41784635827": {
@@ -428,6 +452,36 @@
       "countryIso": "DE",
       "createdAt": null,
       "firstSeenAt": "2026-12-02T17:18:25Z",
+      "smsCount": null
+    },
+    "+5511910866651": {
+      "countryIso": "BR",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
+    "+61480024319": {
+      "countryIso": "AU",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
+    "+61480801096": {
+      "countryIso": "AU",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
+    "+85244581962": {
+      "countryIso": "HK",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
+      "smsCount": null
+    },
+    "+85257040409": {
+      "countryIso": "HK",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-03T03:47:29Z",
       "smsCount": null
     }
   }

@@ -20,13 +20,17 @@ ANOSIM_INBOX_TZ = ZoneInfo("Europe/Berlin")
 MAX_INBOX_VERIFICATIONS_PER_SWEEP = 10
 ANOSIM_MAX_AGE_WITH_SKEW_HOURS = 8.0
 ANOSIM_DEFAULT_MAX_WORKERS = 2
-ANOSIM_DEFAULT_STAGGER_SECONDS = 0.25
+ANOSIM_DEFAULT_STAGGER_SECONDS = 0.30
 ANOSIM_DEFAULT_RETRY_BACKOFF_SECONDS = 1.2
 
 # Non-hyphenated canonical slugs required by anosim.net
+# Strictly includes only countries empirically verified to host active non-archived SIMs (MT omitted: 0 active)
 ANOSIM_SLUGS: dict[str, str] = {
     "US": "unitedstates",
     "GB": "unitedkingdom",
+    "CA": "canada",
+    "AU": "australia",
+    "IE": "ireland",
     "NL": "netherlands",
     "FI": "finland",
     "DE": "germany",
@@ -41,7 +45,11 @@ ANOSIM_SLUGS: dict[str, str] = {
     "SE": "sweden",
     "BE": "belgium",
     "PL": "poland",
-    "CA": "canada",
+    "UA": "ukraine",
+    "RO": "romania",
+    "LV": "latvia",
+    "BR": "brazil",
+    "HK": "hongkong",
 }
 
 ANOSIM_TS_RE = re.compile(r"\b(\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d{2}\s*(?:AM|PM))\b", re.I)

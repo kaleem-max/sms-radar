@@ -63,7 +63,7 @@ def build_number_payload(
     cfg = ALLOWED_COUNTRIES.get(record.country_iso)
     flag = cfg.flag if cfg else "\U0001f4f1"
     country_name = cfg.name if cfg else record.country_iso
-    priority = cfg.priority if cfg else 4
+    priority = cfg.ntfy_priority if cfg else 3
 
     provider_label = PROVIDER_DISPLAY_NAMES.get(record.provider, record.provider)
     formatted_phone = format_phone_display(record.e164, record.country_iso)
