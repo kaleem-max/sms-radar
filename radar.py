@@ -93,6 +93,14 @@ def process_provider_result(
     """Process one AdapterFetchResult through all 5 anti-spam shields."""
     provider = result.provider
     pstate = store.get_provider(provider)
+    skipped: dict[str, int] = {
+        "country": int(getattr(result, "country_skipped", 0)),
+        "sms_over_60": 0,
+        "age_over_6h": 0,
+        "global_dedup": 0,
+        "burst_cap": 0,
+    }
+    elapsed_sec = float(getattr(result, "elapsed_seconds", 0.0))
     summary: dict[str, Any] = {
         "provider": provider,
         "ok": result.ok,
@@ -103,6 +111,8 @@ def process_provider_result(
         "eligible_count": 0,
         "alerts_sent": 0,
         "pruned": 0,
+        "skipped": skipped,
+        "elapsed_seconds": elapsed_sec,
         "error": result.error,
     }
 
@@ -111,7 +121,7 @@ def process_provider_result(
         fails = pstate["consecutiveFailures"]
         log(
             f"WARN [{provider}] fetch failed (consecutiveFailures={fails}, "
-            f"cf_challenged={result.cf_challenged}): {result.error}",
+            f"cf_challenged={result.cf_challenged}, elapsed={elapsed_sec:.2f}s): {result.error}",
             notifier.topic,
         )
         if (
@@ -134,7 +144,9 @@ def process_provider_result(
     elif int(pstate.get("consecutiveFailures", 0)) > 0:
         pstate["consecutiveFailures"] = 0
 
-    pstate["activeCount"] = len(result.numbers)
+    # Only update activeCount on complete fetches (or initial bootstrap) to prevent partial-fetch commit churn
+    if result.complete_fetch or int(pstate.get("activeCount", 0)) == 0:
+        pstate["activeCount"] = len(result.numbers)
 
     # Shield 1, 2, 3, 5: Discover unseen numbers, global E.164 dedup, freshness/SMS gate, immediate memory insert
     eligible: list[NumberRecord] = []
@@ -149,17 +161,27 @@ def process_provider_result(
         # Shield 5: immediate in-memory dedup for all unseen numbers (alerted or skipped)
         store.record_seen(provider, rec, now_utc)
 
-        if mode == "seed" or already_global:
+        if mode == "seed":
+            continue
+        if already_global:
+            skipped["global_dedup"] += 1
             continue
 
-        ok_alert, _reason = is_eligible_for_alert(rec, now_utc)
+        ok_alert, reason = is_eligible_for_alert(rec, now_utc)
         if ok_alert:
             eligible.append(rec)
+        elif reason == "country_excluded":
+            skipped["country"] += 1
+        elif reason.startswith("sms_count_exceeded"):
+            skipped["sms_over_60"] += 1
+        elif reason.startswith("age_exceeded"):
+            skipped["age_over_6h"] += 1
 
     summary["eligible_count"] = len(eligible)
 
     # Shield 5: Burst cap (top 6 cleanest/newest, dispatched oldest-to-newest)
     to_dispatch = select_burst_alerts(eligible, limit=MAX_ALERTS_PER_PROVIDER_SWEEP)
+    skipped["burst_cap"] = max(0, len(eligible) - len(to_dispatch))
     for rec in to_dispatch:
         ok, status, detail, _payload = notifier.send_number_alert(rec, now_utc, is_test=False)
         if ok:
@@ -187,8 +209,11 @@ def process_provider_result(
     summary["pruned"] = pruned
 
     log(
-        f"OK [{provider}] live={len(result.numbers)} complete={result.complete_fetch} "
-        f"new={summary['new_seen']} eligible={len(eligible)} alerts={summary['alerts_sent']} pruned={pruned}",
+        f"[{provider}] fetched={len(result.numbers)} unseen={summary['new_seen']} "
+        f"alerted={summary['alerts_sent']} skipped={{country:{skipped['country']}, "
+        f"sms_over_60:{skipped['sms_over_60']}, age_over_6h:{skipped['age_over_6h']}, "
+        f"global_dedup:{skipped['global_dedup']}, burst_cap:{skipped['burst_cap']}}} "
+        f"complete={result.complete_fetch} elapsed={elapsed_sec:.2f}s",
         notifier.topic,
     )
     return summary
@@ -235,6 +260,7 @@ def fetch_providers(
             if client_factory is not None
             else HttpClient(timeout=20, persist_cookies=adapter.requires_cookies)
         )
+        t0 = time.perf_counter()
         try:
             res = adapter.fetch(client, mode=mode, known_seen=known, now_utc=now_utc)
         except Exception as exc:
@@ -248,6 +274,7 @@ def fetch_providers(
         finally:
             if client_factory is None:
                 client.close()
+        res.elapsed_seconds = round(time.perf_counter() - t0, 2)
         results.append(res)
     return results
 
@@ -324,79 +351,125 @@ def run_burst_morning(
     notifier: NtfyNotifier,
     duration_minutes: int,
     allow_ip_handoff: bool,
+    now_fn: Any = None,
+    sleep_fn: Any = None,
+    monotonic_fn: Any = None,
+    adapters: dict[str, BaseAdapter] | None = None,
 ) -> tuple[bool, int]:
-    """Bounded morning burst: TempNumber pre-03:00 watch -> Proxied 03:00 UTC burst -> Anosim+FreeUSSMS."""
+    """Bounded morning burst: TempNumber pre-03:00 watch (12s) -> Proxied 02:59:50–03:02:00 (6s) -> Anosim+FreeUSSMS."""
+    _now = now_fn or (lambda: datetime.now(timezone.utc))
+    _sleep = sleep_fn or time.sleep
+    _mono = monotonic_fn or time.monotonic
+
     clamped = clamp_duration_minutes(duration_minutes, default=36)
-    deadline = time.monotonic() + clamped * 60.0
+    deadline = _mono() + clamped * 60.0
     temp_drop_captured = False
     proxied_drop_captured = False
 
     log(f"START burst_morning (clamped_duration={clamped}m)", notifier.topic)
 
-    # Phase A: TempNumber watch until 02:59:45 UTC (or remaining <= 4 min if off-hour)
-    while True:
-        rem = deadline - time.monotonic()
-        now = datetime.now(timezone.utc)
-        in_window_hour = now.hour == 2
-        if in_window_hour and (now.minute > 59 or (now.minute == 59 and now.second >= 45)):
-            break
-        if (not in_window_hour and rem <= 240.0) or rem <= 30.0:
-            break
+    try:
+        # Phase A: TempNumber watch until 02:59:50 UTC (12s active in 02:30–02:55 UTC, 120s backoff)
+        while True:
+            rem = deadline - _mono()
+            now = _now()
+            # Delayed start inside 03:00:00–03:02:59 UTC -> skip Phase A immediately into Proxied Phase B
+            if now.hour == 3 and now.minute < 3:
+                log("burst_morning: started inside 03:00–03:02 UTC window; entering Proxied Phase B immediately", notifier.topic)
+                break
+            if now.hour == 2 and (now.minute > 59 or (now.minute == 59 and now.second >= 50)):
+                break
+            if (now.hour not in (2, 3) and rem <= 180.0) or rem <= 30.0:
+                break
 
-        outcome = run_single_pass(
-            ["temp_number"],
+            outcome = run_single_pass(
+                ["temp_number"],
+                store,
+                notifier,
+                mode="sweep",
+                allow_ip_handoff=False,
+                now_utc=now,
+                adapters=adapters,
+            )
+            if outcome["total_alerts"] > 0 and not temp_drop_captured:
+                temp_drop_captured = True
+                log("burst_morning: TempNumber fresh batch captured; backing off to 120s (clamped to 02:59:50 UTC)", notifier.topic)
+
+            now_after = _now()
+            rem_after = deadline - _mono()
+            if rem_after <= 2.0:
+                break
+
+            if now_after.hour == 3 and now_after.minute < 3:
+                break
+
+            in_active_temp_window = now_after.hour == 2 and 30 <= now_after.minute < 55
+            if temp_drop_captured:
+                sleep_sec = 120.0
+            elif now_after.hour == 2 and not in_active_temp_window:
+                sleep_sec = 120.0
+            else:
+                sleep_sec = 12.0
+
+            # Never sleep past 02:30:00 UTC active TempNumber start or 02:59:50 UTC Proxied handoff
+            if now_after.hour == 2:
+                proxied_handoff = now_after.replace(hour=2, minute=59, second=50, microsecond=0)
+                sec_to_proxied = (proxied_handoff - now_after).total_seconds()
+                if sec_to_proxied <= 0.0:
+                    break
+                sleep_sec = min(sleep_sec, sec_to_proxied)
+                if not temp_drop_captured and now_after.minute < 30:
+                    active_start = now_after.replace(hour=2, minute=30, second=0, microsecond=0)
+                    sec_to_active = (active_start - now_after).total_seconds()
+                    if sec_to_active > 0.0:
+                        sleep_sec = min(sleep_sec, sec_to_active)
+
+            sleep_sec = min(sleep_sec, max(0.0, rem_after - 1.0))
+            if sleep_sec <= 0.0:
+                break
+            _sleep(sleep_sec)
+
+        # Phase B: Proxied 02:59:50–03:02:00 UTC precision burst (or up to 150s off-hour), 6s cadence
+        proxied_end = min(deadline, _mono() + 150.0)
+        while _mono() < proxied_end and not proxied_drop_captured:
+            now = _now()
+            if now.hour == 3 and now.minute >= 2:
+                break
+            outcome = run_single_pass(
+                ["proxied"],
+                store,
+                notifier,
+                mode="sweep",
+                allow_ip_handoff=False,
+                now_utc=now,
+                adapters=adapters,
+            )
+            if outcome["total_alerts"] > 0:
+                proxied_drop_captured = True
+                log("burst_morning: Proxied drop captured; exiting Phase B early", notifier.topic)
+                break
+            rem_b = proxied_end - _mono()
+            if rem_b <= 1.0:
+                break
+            _sleep(min(6.0, rem_b))
+
+        # Phase C: Clean final sweep of Anosim + FreeUSSMS (with IP handoff enabled across both)
+        rem_c = max(0.0, deadline - _mono())
+        outcome_c = run_single_pass(
+            ["anosim", "freeussms"],
             store,
             notifier,
             mode="sweep",
-            allow_ip_handoff=False,
-            now_utc=now,
+            allow_ip_handoff=allow_ip_handoff,
+            remaining_seconds=rem_c,
+            now_utc=_now(),
+            adapters=adapters,
         )
-        if outcome["total_alerts"] > 0 and not temp_drop_captured:
-            temp_drop_captured = True
-            log("burst_morning: TempNumber fresh batch captured; backing off to 120s", notifier.topic)
-
-        sleep_sec = 120.0 if temp_drop_captured else 25.0
-        rem_after = deadline - time.monotonic()
-        if rem_after <= 2.0:
-            break
-        time.sleep(min(sleep_sec, max(1.0, rem_after - 1.0)))
-
-    # Phase B: Proxied 03:00:00–03:02:30 UTC burst (or final 3 min off-hour), 15s cadence
-    proxied_end = min(deadline, time.monotonic() + 180.0)
-    while time.monotonic() < proxied_end and not proxied_drop_captured:
-        now = datetime.now(timezone.utc)
-        if now.hour == 3 and (now.minute > 2 or (now.minute == 2 and now.second >= 30)):
-            break
-        outcome = run_single_pass(
-            ["proxied"],
-            store,
-            notifier,
-            mode="sweep",
-            allow_ip_handoff=False,
-            now_utc=now,
-        )
-        if outcome["total_alerts"] > 0:
-            proxied_drop_captured = True
-            log("burst_morning: Proxied drop captured; exiting Phase B early", notifier.topic)
-            break
-        rem_b = proxied_end - time.monotonic()
-        if rem_b <= 1.0:
-            break
-        time.sleep(min(15.0, rem_b))
-
-    # Phase C: Clean final sweep of Anosim + FreeUSSMS (with IP handoff enabled across both)
-    rem_c = max(0.0, deadline - time.monotonic())
-    outcome_c = run_single_pass(
-        ["anosim", "freeussms"],
-        store,
-        notifier,
-        mode="sweep",
-        allow_ip_handoff=allow_ip_handoff,
-        remaining_seconds=rem_c,
-    )
-    if outcome_c["handoff"]:
-        return True, outcome_c["handoff_minutes"]
-    return False, 0
+        if outcome_c["handoff"]:
+            return True, outcome_c["handoff_minutes"]
+        return False, 0
+    finally:
+        store.save_all(ALL_PROVIDER_NAMES, _now())
 
 
 def run_burst_evening(
@@ -404,45 +477,61 @@ def run_burst_evening(
     notifier: NtfyNotifier,
     duration_minutes: int,
     allow_ip_handoff: bool,
+    now_fn: Any = None,
+    sleep_fn: Any = None,
+    monotonic_fn: Any = None,
+    adapters: dict[str, BaseAdapter] | None = None,
 ) -> tuple[bool, int]:
-    """Bounded evening burst: poll TempNumber every 25s; after capture do 1 straggler pass at +90s and exit."""
+    """Bounded evening burst: poll TempNumber every 12s; after capture do 1 straggler pass at +60s and exit."""
+    _now = now_fn or (lambda: datetime.now(timezone.utc))
+    _sleep = sleep_fn or time.sleep
+    _mono = monotonic_fn or time.monotonic
+
     clamped = clamp_duration_minutes(duration_minutes, default=22)
-    deadline = time.monotonic() + clamped * 60.0
+    deadline = _mono() + clamped * 60.0
     log(f"START burst_evening (clamped_duration={clamped}m)", notifier.topic)
 
-    while time.monotonic() < deadline:
-        outcome = run_single_pass(
-            ["temp_number"],
-            store,
-            notifier,
-            mode="sweep",
-            allow_ip_handoff=False,
-        )
-        if outcome["total_alerts"] > 0:
-            rem = deadline - time.monotonic()
-            if rem > 5.0:
-                wait = min(90.0, rem)
-                log(
-                    f"burst_evening: TempNumber drop captured; sleeping {int(wait)}s for final straggler check",
-                    notifier.topic,
-                )
-                time.sleep(wait)
-                run_single_pass(
-                    ["temp_number"],
-                    store,
-                    notifier,
-                    mode="sweep",
-                    allow_ip_handoff=False,
-                )
-            log("burst_evening: exiting cleanly early after drop capture", notifier.topic)
-            return False, 0
+    try:
+        while _mono() < deadline:
+            now = _now()
+            outcome = run_single_pass(
+                ["temp_number"],
+                store,
+                notifier,
+                mode="sweep",
+                allow_ip_handoff=False,
+                now_utc=now,
+                adapters=adapters,
+            )
+            if outcome["total_alerts"] > 0:
+                rem = deadline - _mono()
+                if rem > 5.0:
+                    wait = min(60.0, rem)
+                    log(
+                        f"burst_evening: TempNumber drop captured; sleeping {int(wait)}s for final straggler check",
+                        notifier.topic,
+                    )
+                    _sleep(wait)
+                    run_single_pass(
+                        ["temp_number"],
+                        store,
+                        notifier,
+                        mode="sweep",
+                        allow_ip_handoff=False,
+                        now_utc=_now(),
+                        adapters=adapters,
+                    )
+                log("burst_evening: exiting cleanly early after drop capture", notifier.topic)
+                return False, 0
 
-        rem = deadline - time.monotonic()
-        if rem <= 1.0:
-            break
-        time.sleep(min(25.0, rem))
+            rem = deadline - _mono()
+            if rem <= 1.0:
+                break
+            _sleep(min(12.0, rem))
 
-    return False, 0
+        return False, 0
+    finally:
+        store.save_all(ALL_PROVIDER_NAMES, _now())
 
 
 def build_arg_parser() -> argparse.ArgumentParser:

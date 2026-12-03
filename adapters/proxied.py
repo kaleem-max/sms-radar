@@ -77,6 +77,7 @@ class ProxiedAdapter(BaseAdapter):
         cf_challenged = False
         errors: list[str] = []
         any_pool_ok = False
+        country_skipped = 0
 
         for pool in POOLS:
             cl_url = f"{PAPI_BASE}/{pool}/get-free-sms-country-list"
@@ -99,12 +100,16 @@ class ProxiedAdapter(BaseAdapter):
             items = cl_data.get("items") or []
             active_counts = cl_data.get("activeNumberCounts") or {}
 
-            target_isos = [
-                str(iso).upper()
-                for iso in items
-                if str(iso).upper() in ALLOWED_COUNTRIES
-                and int(active_counts.get(str(iso).upper(), 0)) > 0
-            ]
+            target_isos: list[str] = []
+            for raw_iso in items:
+                iso_u = str(raw_iso).upper()
+                cnt = int(active_counts.get(iso_u, 0))
+                if cnt <= 0:
+                    continue
+                if iso_u in ALLOWED_COUNTRIES:
+                    target_isos.append(iso_u)
+                else:
+                    country_skipped += cnt
 
             for iso in target_isos:
                 nl_url = f"{PAPI_BASE}/{pool}/get-free-sms-number-list"
@@ -179,6 +184,7 @@ class ProxiedAdapter(BaseAdapter):
             complete_fetch=complete,
             cf_challenged=cf_challenged,
             error=None,
+            country_skipped=country_skipped,
         )
 
     def _fetch_message_total(self, client: HttpClient, pool: str, e164: str) -> int | None:

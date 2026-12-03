@@ -74,9 +74,11 @@ def write_json_if_changed(path: Path, payload: Any) -> bool:
 
 
 def is_eligible_for_alert(record: NumberRecord, now_utc: datetime) -> tuple[bool, str]:
-    """Shield 3: Hard allowlist, freshness (<= 6h), and cleanliness (<= 60 SMS) gate."""
+    """Shield 3: Hard allowlist, verification, freshness (<= 6h), and cleanliness (<= 60 SMS) gate."""
     if record.country_iso not in ALLOWED_COUNTRIES:
         return False, "country_excluded"
+    if record.unverified:
+        return False, "unverified_overflow"
     if record.sms_count is not None and record.sms_count > MAX_ALERT_SMS_COUNT:
         return False, f"sms_count_exceeded({record.sms_count})"
     if record.created_at is not None:

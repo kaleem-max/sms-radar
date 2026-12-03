@@ -10,6 +10,7 @@ from typing import Any
 
 from adapters.anosim import (
     ANOSIM_SLUGS,
+    MAX_INBOX_VERIFICATIONS_PER_SWEEP,
     AnosimAdapter,
     build_anosim_inbox_url,
     parse_anosim_fragment,
@@ -17,9 +18,15 @@ from adapters.anosim import (
 )
 from adapters.freeussms import FreeUSSMSAdapter
 from adapters.proxied import ProxiedAdapter, build_proxied_inbox_url
-from adapters.temp_number import TempNumberAdapter, parse_temp_number_html
+from adapters.temp_number import (
+    TempNumberAdapter,
+    parse_message_count,
+    parse_relative_age,
+    parse_temp_number_html,
+    parse_temp_number_html_with_stats,
+)
 from core.config import classify_health
-from core.http_client import HttpResponse
+from core.http_client import HttpClient, HttpResponse
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 2, 15, 0, 0, tzinfo=timezone.utc)
@@ -162,10 +169,44 @@ class TestTempNumberAdapter(unittest.TestCase):
         client = FakeHttpClient(
             lambda m, u, p, h: HttpResponse(403, "<title>Just a moment...</title>", cf_challenged=True)
         )
-        res = TempNumberAdapter().fetch(client, now_utc=NOW)
+        res = TempNumberAdapter(retry_delay_seconds=0.0).fetch(client, now_utc=NOW)
         self.assertFalse(res.ok)
         self.assertTrue(res.cf_challenged)
         self.assertFalse(res.complete_fetch)
+
+    def test_comma_k_counts_shorthand_ages_and_transient_retry(self) -> None:
+        # Comma counts, k suffixes, singular '1 messages', NBSP
+        self.assertEqual(parse_message_count("1,234 messages"), 1234)
+        self.assertEqual(parse_message_count("1.2k messages"), 1200)
+        self.assertEqual(parse_message_count("2K\xa0messages"), 2000)
+        self.assertEqual(parse_message_count("1 messages"), 1)
+        self.assertEqual(parse_message_count("No messages yet"), 0)
+
+        # Shorthand & verbose relative ages
+        self.assertEqual(parse_relative_age("39m ago", NOW), datetime(2026, 12, 2, 14, 21, 0, tzinfo=timezone.utc))
+        self.assertEqual(parse_relative_age("2h\xa0ago", NOW), datetime(2026, 12, 2, 13, 0, 0, tzinfo=timezone.utc))
+        self.assertEqual(parse_relative_age("1d ago", NOW), datetime(2026, 12, 1, 15, 0, 0, tzinfo=timezone.utc))
+        self.assertEqual(parse_relative_age("45s ago", NOW), datetime(2026, 12, 2, 14, 59, 15, tzinfo=timezone.utc))
+
+        # Transient empty 200 HTML recovers cleanly on retry + tracks non-Tier-1 country skips
+        html = (FIXTURES_DIR / "temp_number_list.html").read_text(encoding="utf-8")
+        recs, skipped = parse_temp_number_html_with_stats(html, NOW)
+        self.assertEqual(len(recs), 3)
+        self.assertEqual(skipped, 1)  # India card
+
+        attempts = {"n": 0}
+
+        def handler(m: str, u: str, p: dict | None, h: dict | None) -> HttpResponse:
+            attempts["n"] += 1
+            if attempts["n"] == 1:
+                return HttpResponse(200, "<html><body>Loading...</body></html>")
+            return HttpResponse(200, html)
+
+        res = TempNumberAdapter(retry_delay_seconds=0.0).fetch(FakeHttpClient(handler), now_utc=NOW)
+        self.assertTrue(res.ok)
+        self.assertEqual(attempts["n"], 2)
+        self.assertEqual(len(res.numbers), 3)
+        self.assertEqual(res.country_skipped, 1)
 
 
 class TestAnosimAdapter(unittest.TestCase):
@@ -217,12 +258,87 @@ class TestAnosimAdapter(unittest.TestCase):
                 return HttpResponse(200, fresh_html)
             return HttpResponse(404, "")
 
-        res = AnosimAdapter().fetch(FakeHttpClient(handler), mode="sweep", known_seen=set(), now_utc=NOW)
+        res = AnosimAdapter(max_workers=2, stagger_seconds=0.0, retry_backoff_seconds=0.0).fetch(
+            FakeHttpClient(handler), mode="sweep", known_seen=set(), now_utc=NOW
+        )
         self.assertTrue(res.ok)
         self.assertFalse(res.complete_fetch)
         self.assertEqual(len(res.numbers), 1)
         self.assertEqual(res.numbers[0].sms_count, 3)
         self.assertEqual(res.numbers[0].max_age_override_hours, 8.0)
+
+    def test_anosim_503_retry_virgin_footer_isolation_and_overflow_guard(self) -> None:
+        # Footer/header timestamps MUST NOT pollute a 0-SMS virgin inbox
+        virgin_html = (
+            "<html><body><header>12/2/2026 9:00 AM</header>"
+            "<main><div>No SMS received yet</div></main>"
+            "<footer>Updated 12/2/2026 10:00 AM</footer></body></html>"
+        )
+        v_count, v_oldest, v_cap = parse_anosim_inbox_freshness(virgin_html)
+        self.assertEqual((v_count, v_oldest, v_cap), (0, None, False))
+
+        # Transient 503 on US fragment recovers on single retry; overflow > cap marked unverified
+        many_anchors = "".join(
+            f'<a class="js-free-number" data-number="+12085710{i:03d}" href="/online-sms//12085710{i:03d}">+1</a>'
+            for i in range(MAX_INBOX_VERIFICATIONS_PER_SWEEP + 2)
+        )
+        us_calls = {"n": 0}
+
+        def handler(m: str, u: str, p: dict | None, h: dict | None) -> HttpResponse:
+            if "by-isoAlpha2" in u:
+                iso = (p or {}).get("isoAlpha2")
+                if iso == "US":
+                    us_calls["n"] += 1
+                    if us_calls["n"] == 1:
+                        return HttpResponse(503, "Service Unavailable")
+                    return HttpResponse(200, f"<div>{many_anchors}</div>")
+                return HttpResponse(200, "<div></div>")
+            return HttpResponse(200, virgin_html)
+
+        res = AnosimAdapter(max_workers=2, stagger_seconds=0.0, retry_backoff_seconds=0.0).fetch(
+            FakeHttpClient(handler), mode="sweep", known_seen=set(), now_utc=NOW
+        )
+        self.assertTrue(res.ok)
+        self.assertTrue(res.complete_fetch)
+        self.assertEqual(us_calls["n"], 2)
+        verified = [r for r in res.numbers if not r.unverified]
+        unverified = [r for r in res.numbers if r.unverified]
+        self.assertEqual(len(verified), MAX_INBOX_VERIFICATIONS_PER_SWEEP)
+        self.assertEqual(len(unverified), 2)
+        self.assertTrue(all(r.sms_count == 0 for r in verified))
+
+
+class TestHttpClientStickyCookie(unittest.TestCase):
+    def test_persist_cookies_pins_successful_fallback_tier(self) -> None:
+        client = HttpClient(timeout=5, persist_cookies=True)
+        client._cffi_available = True
+        calls: list[tuple[str, str]] = []
+
+        def fake_cffi(impersonate, method, url, headers=None, params=None, data=None, json_body=None):
+            calls.append((impersonate, url))
+            if url.endswith("/catalog-session"):
+                if impersonate == "chrome":
+                    return HttpResponse(0, "", error="TLS reset")
+                return HttpResponse(200, '{"expires_in":1800}', tier_used="curl_cffi_safari")
+            # Step 2 (/numbers): safari has the cookie (200), chrome does not (401)
+            if impersonate == "safari":
+                return HttpResponse(200, '{"healthy":true,"numbers":[]}', tier_used="curl_cffi_safari")
+            return HttpResponse(401, '{"error":"no cookie"}', tier_used="curl_cffi_chrome")
+
+        client._request_cffi = fake_cffi  # type: ignore[method-assign]
+        r1 = client.post("https://freeussms.com/sms-api/v1/catalog-session")
+        r2 = client.get("https://freeussms.com/sms-api/v1/numbers")
+        self.assertTrue(r1.ok)
+        self.assertTrue(r2.ok)
+        # Step 2 MUST call safari directly without hitting cookieless chrome first
+        self.assertEqual(
+            calls,
+            [
+                ("chrome", "https://freeussms.com/sms-api/v1/catalog-session"),
+                ("safari", "https://freeussms.com/sms-api/v1/catalog-session"),
+                ("safari", "https://freeussms.com/sms-api/v1/numbers"),
+            ],
+        )
 
 
 class TestFreeUSSMSAdapter(unittest.TestCase):

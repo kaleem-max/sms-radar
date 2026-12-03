@@ -4,7 +4,7 @@
  */
 
 export const CRON_BURST = "28 2,14 * * *";
-export const CRON_SWEEP = "5,20,35,50 * * * *";
+export const CRON_SWEEP = "*/5 * * * *";
 
 export const ALLOWED_MODES = Object.freeze([
   "sweep",
@@ -351,15 +351,20 @@ export function planCronActions(cron, scheduledTime) {
   }
 
   if (cron === CRON_SWEEP) {
+    // UTC minute-of-day burst-overlap guard:
+    //   02:28–03:06 UTC -> 148..186
+    //   14:28–14:52 UTC -> 868..892
+    const utcMinutesOfDay = utcHour * 60 + utcMinute;
     const inBurstOverlap =
-      ((utcHour === 2 || utcHour === 14) && (utcMinute === 35 || utcMinute === 50)) ||
-      (utcHour === 3 && utcMinute === 5);
+      (utcMinutesOfDay >= 148 && utcMinutesOfDay <= 186) ||
+      (utcMinutesOfDay >= 868 && utcMinutesOfDay <= 892);
 
     const dispatch = inBurstOverlap
       ? null
       : { mode: "sweep", providers: "all", send_test_alert: "false" };
 
-    const shouldRunWatchdog = utcMinute === 5 && utcHour % 4 === 1;
+    // Aligned 4-hour Watchdog on 01:00, 05:00, 09:00, 13:00, 17:00, 21:00 UTC
+    const shouldRunWatchdog = utcMinute === 0 && utcHour % 4 === 1;
     return { dispatch, runWatchdog: shouldRunWatchdog };
   }
 

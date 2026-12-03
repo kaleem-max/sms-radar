@@ -22,6 +22,7 @@ class NumberRecord:
     capped_at_50: bool = False
     pool: str | None = None
     max_age_override_hours: float | None = None
+    unverified: bool = False
 
 
 @dataclass
@@ -31,6 +32,8 @@ class AdapterFetchResult:
     complete_fetch: bool = False
     cf_challenged: bool = False
     error: str | None = None
+    country_skipped: int = 0
+    elapsed_seconds: float = 0.0
 
     @property
     def ok(self) -> bool:

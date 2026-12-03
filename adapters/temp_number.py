@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin
 
@@ -38,15 +39,38 @@ TEMP_NUMBER_SLUG_TO_ISO: dict[str, str] = {
 }
 
 HREF_NUMBER_RE = re.compile(r"/temporary-numbers/([a-z0-9\-]+)/(\d{7,15})/?$", re.I)
-MSG_COUNT_RE = re.compile(r"\b(\d+)\s+messages?\b", re.I)
+# Supports '1 messages', '48 messages', '1,234 messages', '1.2k messages', '2K messages'
+MSG_COUNT_RE = re.compile(r"\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*(k)?\s+messages?\b", re.I)
+# Supports verbose ('39 minutes ago', '2 hours ago') and shorthand ('39m ago', '2h ago', '1d ago')
 REL_AGE_RE = re.compile(
-    r"\b(\d+)\s+(second|sec|minute|min|hour|hr|day|week|month)s?\s+ago\b", re.I
+    r"\b(\d+)\s*(seconds?|secs?|s|months?|mos?|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w)\s+ago\b",
+    re.I,
 )
 
 
+def parse_message_count(text: str) -> int | None:
+    """Parse card SMS count including 'No messages yet', commas ('1,234'), and 'k' suffixes ('1.2k')."""
+    normalized = (text or "").replace("\xa0", " ")
+    low = normalized.lower()
+    if "no messages yet" in low or re.search(r"\b0\s+sms\b", low):
+        return 0
+    mc = MSG_COUNT_RE.search(normalized)
+    if not mc:
+        return None
+    raw_num = mc.group(1).replace(",", "")
+    has_k = bool(mc.group(2))
+    try:
+        val = float(raw_num)
+    except ValueError:
+        return None
+    if has_k:
+        val *= 1000.0
+    return int(round(val))
+
+
 def parse_relative_age(text: str, now_utc: datetime) -> datetime | None:
-    """Parse relative card age ('just now', '39 minutes ago', '2 hours ago') into UTC datetime."""
-    low = (text or "").lower()
+    """Parse relative card age ('just now', '39 minutes ago', '39m ago', '2h ago') into UTC datetime."""
+    low = (text or "").replace("\xa0", " ").lower()
     if "just now" in low:
         return now_utc
     match = REL_AGE_RE.search(low)
@@ -54,9 +78,11 @@ def parse_relative_age(text: str, now_utc: datetime) -> datetime | None:
         return None
     val = int(match.group(1))
     unit = match.group(2)
-    if unit.startswith("sec"):
+    if unit.startswith("mo"):
+        delta = timedelta(days=val * 30)
+    elif unit.startswith("sec") or unit == "s":
         delta = timedelta(seconds=val)
-    elif unit.startswith("min"):
+    elif unit.startswith("min") or unit == "m":
         delta = timedelta(minutes=val)
     elif unit.startswith("h"):
         delta = timedelta(hours=val)
@@ -64,8 +90,6 @@ def parse_relative_age(text: str, now_utc: datetime) -> datetime | None:
         delta = timedelta(days=val)
     elif unit.startswith("w"):
         delta = timedelta(weeks=val)
-    elif unit.startswith("mo"):
-        delta = timedelta(days=val * 30)
     else:
         return None
     return now_utc - delta
@@ -83,11 +107,12 @@ def _parse_iso_time(raw: str | None) -> datetime | None:
         return None
 
 
-def parse_temp_number_html(html: str, now_utc: datetime) -> list[NumberRecord]:
-    """Parse temp-number.com/temporary-numbers HTML into NumberRecords."""
+def parse_temp_number_html_with_stats(html: str, now_utc: datetime) -> tuple[list[NumberRecord], int]:
+    """Parse temp-number.com/temporary-numbers HTML into (NumberRecords, country_skipped_count)."""
     soup = BeautifulSoup(html, "lxml")
     records: list[NumberRecord] = []
     seen_e164: set[str] = set()
+    skipped_e164: set[str] = set()
 
     for anchor in soup.select("a[href*='/temporary-numbers/']"):
         href = (anchor.get("href") or "").strip()
@@ -98,12 +123,16 @@ def parse_temp_number_html(html: str, now_utc: datetime) -> list[NumberRecord]:
         # ALWAYS preserve exact site country_slug in inbox_url (e.g., US-labeled 1226 numbers)
         country_slug = match.group(1).lower()
         digits = match.group(2)
-        iso = TEMP_NUMBER_SLUG_TO_ISO.get(country_slug)
-        if not iso or iso not in ALLOWED_COUNTRIES:
+        e164 = normalize_e164(digits)
+        if not e164:
             continue
 
-        e164 = normalize_e164(digits)
-        if not e164 or e164 in seen_e164:
+        iso = TEMP_NUMBER_SLUG_TO_ISO.get(country_slug)
+        if not iso or iso not in ALLOWED_COUNTRIES:
+            skipped_e164.add(e164)
+            continue
+
+        if e164 in seen_e164:
             continue
 
         # Walk up to card container (bounded to keep single card scope)
@@ -133,14 +162,8 @@ def parse_temp_number_html(html: str, now_utc: datetime) -> list[NumberRecord]:
         if created_at is None:
             created_at = parse_relative_age(card_text, now_utc)
 
-        # Parse listed SMS count
-        sms_count: int | None = None
-        if "no messages yet" in card_text.lower() or re.search(r"\b0\s+sms\b", card_text, re.I):
-            sms_count = 0
-        else:
-            mc = MSG_COUNT_RE.search(card_text)
-            if mc:
-                sms_count = int(mc.group(1))
+        # Parse listed SMS count (including commas and 'k' abbreviations)
+        sms_count = parse_message_count(card_text)
 
         inbox_url = urljoin("https://temp-number.com", f"/temporary-numbers/{country_slug}/{digits}")
         seen_e164.add(e164)
@@ -155,11 +178,20 @@ def parse_temp_number_html(html: str, now_utc: datetime) -> list[NumberRecord]:
             )
         )
 
+    return records, len(skipped_e164)
+
+
+def parse_temp_number_html(html: str, now_utc: datetime) -> list[NumberRecord]:
+    """Parse temp-number.com/temporary-numbers HTML into NumberRecords."""
+    records, _skipped = parse_temp_number_html_with_stats(html, now_utc)
     return records
 
 
 class TempNumberAdapter(BaseAdapter):
     name = "temp_number"
+
+    def __init__(self, retry_delay_seconds: float = 1.5) -> None:
+        self.retry_delay_seconds = retry_delay_seconds
 
     def fetch(
         self,
@@ -169,38 +201,51 @@ class TempNumberAdapter(BaseAdapter):
         now_utc: datetime | None = None,
     ) -> AdapterFetchResult:
         now = now_utc or datetime.now(timezone.utc)
-        resp = client.get(TEMP_NUMBER_URL)
-        if resp.cf_challenged:
-            return AdapterFetchResult(
-                provider=self.name,
-                numbers=[],
-                complete_fetch=False,
-                cf_challenged=True,
-                error=f"Cloudflare challenge HTTP {resp.status}",
-            )
-        if not resp.ok:
-            return AdapterFetchResult(
-                provider=self.name,
-                numbers=[],
-                complete_fetch=False,
-                cf_challenged=False,
-                error=f"HTTP {resp.status} {resp.error or ''}".strip(),
-            )
+        last_error = "parsed 0 numbers from temp-number.com HTML"
 
-        records = parse_temp_number_html(resp.text, now)
-        if not records:
-            return AdapterFetchResult(
-                provider=self.name,
-                numbers=[],
-                complete_fetch=False,
-                cf_challenged=False,
-                error="parsed 0 numbers from temp-number.com HTML",
-            )
+        for attempt in range(2):
+            resp = client.get(TEMP_NUMBER_URL)
+            if resp.cf_challenged:
+                return AdapterFetchResult(
+                    provider=self.name,
+                    numbers=[],
+                    complete_fetch=False,
+                    cf_challenged=True,
+                    error=f"Cloudflare challenge HTTP {resp.status}",
+                )
+            if not resp.ok:
+                last_error = f"HTTP {resp.status} {resp.error or ''}".strip()
+                if attempt == 0 and resp.status in (0, 429, 502, 503, 504):
+                    if self.retry_delay_seconds > 0:
+                        time.sleep(self.retry_delay_seconds)
+                    continue
+                return AdapterFetchResult(
+                    provider=self.name,
+                    numbers=[],
+                    complete_fetch=False,
+                    cf_challenged=False,
+                    error=last_error,
+                )
+
+            records, country_skipped = parse_temp_number_html_with_stats(resp.text, now)
+            if records:
+                return AdapterFetchResult(
+                    provider=self.name,
+                    numbers=records,
+                    complete_fetch=True,
+                    cf_challenged=False,
+                    error=None,
+                    country_skipped=country_skipped,
+                )
+
+            last_error = "parsed 0 numbers from temp-number.com HTML"
+            if attempt == 0 and self.retry_delay_seconds > 0:
+                time.sleep(self.retry_delay_seconds)
 
         return AdapterFetchResult(
             provider=self.name,
-            numbers=records,
-            complete_fetch=True,
+            numbers=[],
+            complete_fetch=False,
             cf_challenged=False,
-            error=None,
+            error=last_error,
         )

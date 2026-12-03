@@ -33,8 +33,8 @@ The `sms-radar-trigger` Worker (`cf-trigger/src/index.js`) drives `radar.yml` wi
 
 | Schedule (UTC) | Responsibility | Guardrails |
 | :--- | :--- | :--- |
-| `28 2,14 * * *` | Dispatches `burst_morning` (`02:28 UTC`) and `burst_evening` (`14:28 UTC`) | Captures scheduled `03:00 UTC` Proxied drops and TempNumber drop windows |
-| `5,20,35,50 * * * *` | Dispatches 15-minute `sweep` passes + 4-hour Watchdog (`01:05, 05:05, 09:05, 13:05, 17:05, 21:05 UTC`) | **Burst-Overlap Guard** skips `02:35`, `02:50`, `03:05`, `14:35`, and `14:50 UTC` so sweeps never collide with burst loops |
+| `28 2,14 * * *` | Dispatches `burst_morning` (`02:28 UTC`) and `burst_evening` (`14:28 UTC`) | Captures `temp_number` drop windows at **12s** cadence (`02:30–02:55` & `14:30–14:55 UTC`) and `proxied` `03:00 UTC` drops at **6s** cadence (`02:59:50–03:02:00 UTC`) |
+| `*/5 * * * *` | Dispatches 5-minute `sweep` passes + aligned 4-hour Watchdog (`01:00, 05:00, 09:00, 13:00, 17:00, 21:00 UTC`) | **UTC Minute-of-Day Burst-Overlap Guard** skips `02:28–03:06 UTC` and `14:28–14:52 UTC` so sweeps never collide with burst loops |
 
 ### Worker Endpoints & Watchdog
 - **`GET /health`** *(public, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`)*: Queries GitHub Actions runs and `state/health.json` in parallel, separating `activeRun` (in-progress/queued) from `lastCompletedRun` / `lastSuccessAt` so long bursts never show false-negative health. Reports `ok`, `stale` (`> 3h`), `degradedProviders`, and per-provider active counts.

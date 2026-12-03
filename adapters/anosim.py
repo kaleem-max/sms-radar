@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -15,8 +17,11 @@ from core.http_client import HttpClient, HttpResponse
 
 ANOSIM_FRAGMENT_URL = "https://anosim.net/online-sms/by-isoAlpha2"
 ANOSIM_INBOX_TZ = ZoneInfo("Europe/Berlin")
-MAX_INBOX_VERIFICATIONS_PER_SWEEP = 5
+MAX_INBOX_VERIFICATIONS_PER_SWEEP = 10
 ANOSIM_MAX_AGE_WITH_SKEW_HOURS = 8.0
+ANOSIM_DEFAULT_MAX_WORKERS = 2
+ANOSIM_DEFAULT_STAGGER_SECONDS = 0.25
+ANOSIM_DEFAULT_RETRY_BACKOFF_SECONDS = 1.2
 
 # Non-hyphenated canonical slugs required by anosim.net
 ANOSIM_SLUGS: dict[str, str] = {
@@ -87,11 +92,24 @@ def parse_anosim_fragment(html: str, country_iso: str) -> list[NumberRecord]:
 def parse_anosim_inbox_freshness(html: str) -> tuple[int, datetime | None, bool]:
     """Extract (visible_sms_count, oldest_sms_utc, capped_at_50) from an Anosim inbox page."""
     soup = BeautifulSoup(html, "lxml")
+    # Strip page chrome so static header/footer/script timestamps never pollute 0-SMS virgin inboxes
+    for chrome in soup.select("header, nav, footer, script, style"):
+        chrome.decompose()
+
+    # Live Anosim SMS rows render timestamps in <small class="text-body-tertiary">;
+    # fall back to full stripped_strings for minimal HTML fixtures or layout shifts.
+    ts_nodes = soup.select("small.text-body-tertiary")
     raw_timestamps = [
         m.group(1)
-        for text in soup.stripped_strings
-        if (m := ANOSIM_TS_RE.search(text))
+        for node in ts_nodes
+        if (m := ANOSIM_TS_RE.search(node.get_text(" ", strip=True)))
     ]
+    if not raw_timestamps:
+        raw_timestamps = [
+            m.group(1)
+            for text in soup.stripped_strings
+            if (m := ANOSIM_TS_RE.search(text))
+        ]
     count = len(raw_timestamps)
     if count == 0:
         return 0, None, False
@@ -114,6 +132,29 @@ def parse_anosim_inbox_freshness(html: str) -> tuple[int, datetime | None, bool]
 class AnosimAdapter(BaseAdapter):
     name = "anosim"
 
+    def __init__(
+        self,
+        max_workers: int = ANOSIM_DEFAULT_MAX_WORKERS,
+        stagger_seconds: float = ANOSIM_DEFAULT_STAGGER_SECONDS,
+        retry_backoff_seconds: float = ANOSIM_DEFAULT_RETRY_BACKOFF_SECONDS,
+    ) -> None:
+        self.max_workers = max(1, int(max_workers))
+        self.stagger_seconds = max(0.0, float(stagger_seconds))
+        self.retry_backoff_seconds = max(0.0, float(retry_backoff_seconds))
+
+    def _get_with_retry(
+        self,
+        client: HttpClient,
+        url: str,
+        params: dict | None = None,
+    ) -> HttpResponse:
+        resp = client.get(url, params=params)
+        if not resp.ok and not resp.cf_challenged and resp.status in (0, 429, 503):
+            if self.retry_backoff_seconds > 0:
+                time.sleep(self.retry_backoff_seconds)
+            resp = client.get(url, params=params)
+        return resp
+
     def fetch(
         self,
         client: HttpClient,
@@ -130,10 +171,26 @@ class AnosimAdapter(BaseAdapter):
         errors: list[str] = []
         ok_count = 0
 
-        def _fetch_one(iso: str) -> tuple[str, HttpResponse]:
-            return iso, client.get(ANOSIM_FRAGMENT_URL, params={"isoAlpha2": iso})
+        # Light shared pacing gate to prevent IIS/Plesk ASP.NET HTTP 503 burst throttling
+        pace_lock = threading.Lock()
+        next_slot = [0.0]
 
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        def _wait_stagger() -> None:
+            if self.stagger_seconds <= 0:
+                return
+            with pace_lock:
+                now_m = time.monotonic()
+                wait = next_slot[0] - now_m
+                scheduled = max(now_m, next_slot[0])
+                next_slot[0] = scheduled + self.stagger_seconds
+            if wait > 0:
+                time.sleep(wait)
+
+        def _fetch_one(iso: str) -> tuple[str, HttpResponse]:
+            _wait_stagger()
+            return iso, self._get_with_retry(client, ANOSIM_FRAGMENT_URL, params={"isoAlpha2": iso})
+
+        with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
             futures = {pool.submit(_fetch_one, iso): iso for iso in isos}
             for fut in as_completed(futures):
                 iso, resp = fut.result()
@@ -162,8 +219,13 @@ class AnosimAdapter(BaseAdapter):
         # Selective inbox verification ONLY for unseen active numbers when mode != "seed"
         if mode != "seed":
             unseen = [r for r in records if r.e164 not in seen]
-            for rec in unseen[:MAX_INBOX_VERIFICATIONS_PER_SWEEP]:
-                ib_resp = client.get(rec.inbox_url)
+            failed_unseen: set[str] = set()
+            for idx, rec in enumerate(unseen):
+                if idx >= MAX_INBOX_VERIFICATIONS_PER_SWEEP:
+                    rec.unverified = True
+                    continue
+                _wait_stagger()
+                ib_resp = self._get_with_retry(client, rec.inbox_url)
                 if ib_resp.ok:
                     count, oldest_utc, capped_50 = parse_anosim_inbox_freshness(ib_resp.text)
                     rec.sms_count = count
@@ -171,6 +233,12 @@ class AnosimAdapter(BaseAdapter):
                     if oldest_utc is not None:
                         rec.created_at = oldest_utc
                         rec.max_age_override_hours = ANOSIM_MAX_AGE_WITH_SKEW_HOURS
+                else:
+                    # Omit failed-inbox unseen number this pass so next sweep re-verifies it
+                    failed_unseen.add(rec.e164)
+                    complete = False
+            if failed_unseen:
+                records = [r for r in records if r.e164 not in failed_unseen]
 
         return AdapterFetchResult(
             provider=self.name,

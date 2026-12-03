@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 *.log
 AUDIT_REPORT.md
+audit_bundle/
 .pytest_cache/
 node_modules/
 .wrangler/

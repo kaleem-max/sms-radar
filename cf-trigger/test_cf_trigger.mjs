@@ -121,12 +121,15 @@ test("Cron #1 dispatches burst_morning at 02:28 UTC and burst_evening at 14:28 U
   }
 });
 
-test("Cron #2 burst-overlap guard skips 02:35, 02:50, 03:05, 14:35, and 14:50 UTC", async () => {
+test("Cron #2 (*/5) UTC minute-of-day burst-overlap guard skips 02:28–03:06 & 14:28–14:52 and runs adjacent ticks", async () => {
   const skippedTimes = [
+    "2026-12-03T02:30:00Z",
     "2026-12-03T02:35:00Z",
     "2026-12-03T02:50:00Z",
+    "2026-12-03T03:00:00Z",
     "2026-12-03T03:05:00Z",
-    "2026-12-03T14:35:00Z",
+    "2026-12-03T14:30:00Z",
+    "2026-12-03T14:40:00Z",
     "2026-12-03T14:50:00Z",
   ];
 
@@ -147,10 +150,26 @@ test("Cron #2 burst-overlap guard skips 02:35, 02:50, 03:05, 14:35, and 14:50 UT
       }
     );
   }
+
+  // Adjacent boundaries right outside both windows MUST dispatch sweep
+  for (const iso of [
+    "2026-12-03T02:25:00Z",
+    "2026-12-03T03:10:00Z",
+    "2026-12-03T14:25:00Z",
+    "2026-12-03T14:55:00Z",
+  ]) {
+    const plan = planCronActions(CRON_SWEEP, Date.parse(iso));
+    assert.deepEqual(plan.dispatch, {
+      mode: "sweep",
+      providers: "all",
+      send_test_alert: "false",
+    }, `Expected sweep dispatch at ${iso}`);
+    assert.equal(plan.runWatchdog, false, `Unexpected watchdog at ${iso}`);
+  }
 });
 
-test("Cron #2 at 01:05 UTC runs sweep AND watchdog via Promise.allSettled even when dispatch fails", async () => {
-  const nowIso = "2026-12-03T01:05:00Z";
+test("Cron #2 at 01:00 UTC runs sweep AND watchdog via Promise.allSettled even when dispatch fails", async () => {
+  const nowIso = "2026-12-03T01:00:00Z";
   const staleIso = "2026-12-02T20:00:00Z"; // > 5 hours stale
 
   await withMockFetch(
@@ -197,14 +216,22 @@ test("Cron #2 at 01:05 UTC runs sweep AND watchdog via Promise.allSettled even w
   );
 });
 
-test("Cron #2 at 01:20 UTC dispatches sweep only (no watchdog)", () => {
-  const plan = planCronActions(CRON_SWEEP, Date.parse("2026-12-03T01:20:00Z"));
-  assert.deepEqual(plan.dispatch, {
-    mode: "sweep",
-    providers: "all",
-    send_test_alert: "false",
-  });
-  assert.equal(plan.runWatchdog, false);
+test("Cron #2 aligns 4-hour Watchdog strictly to 01:00, 05:00, 09:00, 13:00, 17:00, 21:00 UTC", () => {
+  for (const hr of [1, 5, 9, 13, 17, 21]) {
+    const iso = `2026-12-03T${String(hr).padStart(2, "0")}:00:00Z`;
+    const plan = planCronActions(CRON_SWEEP, Date.parse(iso));
+    assert.equal(plan.runWatchdog, true, `Expected watchdog at ${iso}`);
+    assert.equal(plan.dispatch?.mode, "sweep");
+  }
+  for (const iso of [
+    "2026-12-03T01:05:00Z",
+    "2026-12-03T01:20:00Z",
+    "2026-12-03T02:00:00Z",
+    "2026-12-03T03:00:00Z",
+  ]) {
+    const plan = planCronActions(CRON_SWEEP, Date.parse(iso));
+    assert.equal(plan.runWatchdog, false, `Unexpected watchdog at ${iso}`);
+  }
 });
 
 test("GET /health returns ok:true when healthy AND stays ok:true during in-progress burst run", async () => {

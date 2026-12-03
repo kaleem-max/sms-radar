@@ -286,6 +286,234 @@ class TestAntiSpamShields(unittest.TestCase):
             self.assertEqual(store.get_provider("temp_number")["consecutiveFailures"], 1)
             self.assertEqual(store.get_provider("anosim")["consecutiveFailures"], 0)
 
+    def test_partial_fetch_preserves_active_count_and_structured_skip_telemetry(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+
+            # Initial complete fetch sets activeCount = 71
+            full_recs = [
+                NumberRecord("anosim", f"+491761527{i:04d}", "DE", f"https://anosim.net/{i}", sms_count=5)
+                for i in range(71)
+            ]
+            radar.process_provider_result(
+                AdapterFetchResult("anosim", full_recs, complete_fetch=True), store, notifier, "seed", NOW
+            )
+            self.assertEqual(store.get_provider("anosim")["activeCount"], 71)
+
+            # Partial fetch returning only 66/71 MUST preserve activeCount = 71 (no git churn)
+            s_partial = radar.process_provider_result(
+                AdapterFetchResult("anosim", full_recs[:66], complete_fetch=False, country_skipped=2),
+                store,
+                notifier,
+                "sweep",
+                NOW + timedelta(minutes=5),
+            )
+            self.assertEqual(store.get_provider("anosim")["activeCount"], 71)
+            self.assertEqual(s_partial["skipped"]["country"], 2)
+
+            # Skip counters accurately classify sms_over_60, age_over_6h, global_dedup, burst_cap
+            noisy = [
+                NumberRecord("temp_number", "+15160000101", "US", "https://t/1", NOW - timedelta(minutes=2), sms_count=75),
+                NumberRecord("temp_number", "+15160000102", "US", "https://t/2", NOW - timedelta(hours=9), sms_count=5),
+                NumberRecord("temp_number", "+4917615270000", "DE", "https://t/3", NOW - timedelta(minutes=2), sms_count=1),  # global dup
+            ] + [
+                NumberRecord("temp_number", f"+44746000{i:04d}", "GB", f"https://t/g{i}", NOW - timedelta(minutes=2), sms_count=i)
+                for i in range(8)  # 8 eligible -> 6 alerted, 2 burst_cap
+            ]
+            s_temp = radar.process_provider_result(
+                AdapterFetchResult("temp_number", noisy, complete_fetch=True, country_skipped=3),
+                store,
+                notifier,
+                "sweep",
+                NOW + timedelta(minutes=6),
+            )
+            self.assertEqual(s_temp["alerts_sent"], 6)
+            self.assertEqual(
+                s_temp["skipped"],
+                {"country": 3, "sms_over_60": 1, "age_over_6h": 1, "global_dedup": 1, "burst_cap": 2},
+            )
+
+    def test_burst_morning_clamps_sleep_to_025950_and_handles_0300_delayed_start(self) -> None:
+        # Case 1 (Bug #1): TempNumber captured at 02:58:20 UTC -> 120s backoff MUST clamp to 90s (02:59:50 UTC)
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+            clock = {"dt": datetime(2026, 12, 3, 2, 58, 20, tzinfo=timezone.utc), "mono": 0.0}
+            sleeps: list[float] = []
+            phase_calls: list[tuple[str, datetime]] = []
+
+            def fake_now() -> datetime:
+                return clock["dt"]
+
+            def fake_mono() -> float:
+                return clock["mono"]
+
+            def fake_sleep(sec: float) -> None:
+                sleeps.append(round(sec, 2))
+                clock["mono"] += sec
+                clock["dt"] += timedelta(seconds=sec)
+
+            class RecordingAdapter(BaseAdapter):
+                def __init__(self, name: str, first_drop: NumberRecord | None = None) -> None:
+                    self.name = name
+                    self._drop = first_drop
+                    self._sent = False
+
+                def fetch(self, client, mode="sweep", known_seen=None, now_utc=None) -> AdapterFetchResult:
+                    phase_calls.append((self.name, now_utc or fake_now()))
+                    if self._drop and not self._sent:
+                        self._sent = True
+                        return AdapterFetchResult(self.name, [self._drop], complete_fetch=True)
+                    return AdapterFetchResult(self.name, [], complete_fetch=True)
+
+            tn_rec = NumberRecord("temp_number", "+31611112222", "NL", "https://t/1", clock["dt"], 0)
+            px_rec = NumberRecord("proxied", "+41781112222", "CH", "https://p/1", datetime(2026, 12, 3, 3, 0, 2, tzinfo=timezone.utc), 0)
+            adapters = {
+                "temp_number": RecordingAdapter("temp_number", tn_rec),
+                "proxied": RecordingAdapter("proxied", px_rec),
+                "anosim": RecordingAdapter("anosim"),
+                "freeussms": RecordingAdapter("freeussms"),
+            }
+            radar.run_burst_morning(
+                store, notifier, duration_minutes=10, allow_ip_handoff=False,
+                now_fn=fake_now, sleep_fn=fake_sleep, monotonic_fn=fake_mono, adapters=adapters,
+            )
+            # First sleep after 02:58:20 UTC MUST be clamped to 90.0s (waking exactly at 02:59:50 UTC)
+            self.assertEqual(sleeps[0], 90.0)
+            proxied_times = [dt for name, dt in phase_calls if name == "proxied"]
+            self.assertGreaterEqual(len(proxied_times), 1)
+            self.assertEqual(proxied_times[0], datetime(2026, 12, 3, 2, 59, 50, tzinfo=timezone.utc))
+
+        # Case 2 (Bug #2): Delayed start at 03:00:05 UTC -> skips Phase A and enters Proxied Phase B immediately
+        with tempfile.TemporaryDirectory() as td:
+            store = StateStore(Path(td))
+            notifier = RecordingNotifier()
+            clock2 = {"dt": datetime(2026, 12, 3, 3, 0, 5, tzinfo=timezone.utc), "mono": 0.0}
+            seen_order: list[str] = []
+
+            class OrderAdapter(BaseAdapter):
+                def __init__(self, name: str, rec: NumberRecord | None = None) -> None:
+                    self.name = name
+                    self._rec = rec
+
+                def fetch(self, client, mode="sweep", known_seen=None, now_utc=None) -> AdapterFetchResult:
+                    seen_order.append(self.name)
+                    return AdapterFetchResult(self.name, [self._rec] if self._rec else [], complete_fetch=True)
+
+            px_drop = NumberRecord("proxied", "+41789998888", "CH", "https://p/2", clock2["dt"], 0)
+            adapters2 = {
+                "temp_number": OrderAdapter("temp_number"),
+                "proxied": OrderAdapter("proxied", px_drop),
+                "anosim": OrderAdapter("anosim"),
+                "freeussms": OrderAdapter("freeussms"),
+            }
+            radar.run_burst_morning(
+                store, notifier, duration_minutes=36, allow_ip_handoff=False,
+                now_fn=lambda: clock2["dt"],
+                sleep_fn=lambda s: (clock2.__setitem__("mono", clock2["mono"] + s), clock2.__setitem__("dt", clock2["dt"] + timedelta(seconds=s))),
+                monotonic_fn=lambda: clock2["mono"],
+                adapters=adapters2,
+            )
+            self.assertNotIn("temp_number", seen_order)
+            self.assertEqual(seen_order[0], "proxied")
+
+    def test_full_pipeline_four_provider_synthetic_fresh_drop_end_to_end(self) -> None:
+        """Full-pipeline proof: 1 seeded + 1 fresh drop per provider (incl. 0-SMS virgin Anosim)."""
+        with tempfile.TemporaryDirectory() as td:
+            state_dir = Path(td)
+            seeded = {
+                "proxied": [
+                    NumberRecord("proxied", "+41780001000", "CH", "https://proxied.com/tools/receive-sms-online/switzerland/41780001000", NOW - timedelta(days=2), 12)
+                ],
+                "temp_number": [
+                    NumberRecord("temp_number", "+447460001000", "GB", "https://temp-number.com/temporary-numbers/united-kingdom/447460001000", NOW - timedelta(hours=12), 45)
+                ],
+                "anosim": [
+                    NumberRecord("anosim", "+491760001000", "DE", "https://anosim.net/online-sms/germany/491760001000", NOW - timedelta(days=3), 50, capped_at_50=True)
+                ],
+                "freeussms": [
+                    NumberRecord("freeussms", "+15160001000", "US", "https://freeussms.com/numbers/15160001000/", None, 22)
+                ],
+            }
+
+            # Step 1: Seed existing live pool -> 0 alerts
+            store_seed = StateStore(state_dir)
+            n_seed = RecordingNotifier()
+            seed_adapters = {
+                k: StubAdapter(k, AdapterFetchResult(k, list(v), complete_fetch=True))
+                for k, v in seeded.items()
+            }
+            out_seed = radar.run_single_pass(
+                list(seed_adapters.keys()), store_seed, n_seed, mode="seed", now_utc=NOW, adapters=seed_adapters
+            )
+            self.assertEqual(out_seed["total_alerts"], 0)
+            self.assertEqual(len(n_seed.payloads), 0)
+
+            # Step 2: Drop 1 brand-new fresh number on each of the 4 providers
+            t_drop = NOW + timedelta(minutes=15)
+            fresh_drops = {
+                "proxied": NumberRecord(
+                    "proxied", "+41789990001", "CH",
+                    "https://proxied.com/tools/receive-sms-online/switzerland/41789990001",
+                    t_drop - timedelta(minutes=1), 0,
+                ),
+                "temp_number": NumberRecord(
+                    "temp_number", "+447460990002", "GB",
+                    "https://temp-number.com/temporary-numbers/united-kingdom/447460990002",
+                    t_drop - timedelta(minutes=3), 14,
+                ),
+                "anosim": NumberRecord(
+                    "anosim", "+31699990003", "NL",
+                    "https://anosim.net/online-sms/netherlands/31699990003",
+                    None, 0,  # 0-SMS virgin Anosim inbox!
+                ),
+                "freeussms": NumberRecord(
+                    "freeussms", "+15169990004", "US",
+                    "https://freeussms.com/numbers/15169990004/",
+                    None, 4,
+                ),
+            }
+            drop_adapters = {
+                k: StubAdapter(k, AdapterFetchResult(k, seeded[k] + [fresh_drops[k]], complete_fetch=True))
+                for k in seeded
+            }
+            store_drop = StateStore(state_dir)
+            n_drop = RecordingNotifier()
+            out_drop = radar.run_single_pass(
+                list(drop_adapters.keys()), store_drop, n_drop, mode="sweep", now_utc=t_drop, adapters=drop_adapters
+            )
+            self.assertEqual(out_drop["total_alerts"], 4)
+            self.assertEqual(len(n_drop.payloads), 4)
+
+            sent_e164s = {p["actions"][1]["value"] for p in n_drop.payloads}
+            self.assertEqual(
+                sent_e164s,
+                {"+41789990001", "+447460990002", "+31699990003", "+15169990004"},
+            )
+            for payload in n_drop.payloads:
+                self.assertNotIn("tags", payload)
+                self.assertIn("PKT", payload["message"])
+                self.assertEqual(len(payload["actions"]), 3)
+            # Verify 0-SMS Anosim virgin badge + FreeUSSMS US priority 5
+            by_e164 = {p["actions"][1]["value"]: p for p in n_drop.payloads}
+            self.assertIn("Anosim \u2022 Netherlands \u2022 \U0001f7e2 Virgin (0 SMS)", by_e164["+31699990003"]["message"])
+            self.assertIn("TempNumber \u2022 UK \u2022 \U0001f7e1 Active (14 SMS)", by_e164["+447460990002"]["message"])
+            self.assertEqual(by_e164["+15169990004"]["priority"], 5)
+
+            state_after_drop = {p.name: p.read_bytes() for p in state_dir.glob("*.json")}
+
+            # Step 3: Immediate second pass emits 0 alerts and leaves state/ byte-for-byte identical
+            store_re = StateStore(state_dir)
+            n_re = RecordingNotifier()
+            out_re = radar.run_single_pass(
+                list(drop_adapters.keys()), store_re, n_re, mode="sweep",
+                now_utc=t_drop + timedelta(minutes=5), adapters=drop_adapters,
+            )
+            self.assertEqual(out_re["total_alerts"], 0)
+            self.assertFalse(out_re["state_changed"])
+            self.assertEqual(state_after_drop, {p.name: p.read_bytes() for p in state_dir.glob("*.json")})
+
 
 if __name__ == "__main__":
     unittest.main()

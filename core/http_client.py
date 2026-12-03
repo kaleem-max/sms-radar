@@ -70,6 +70,7 @@ class HttpClient:
             self._cffi_available = False
 
         self._sessions: dict[str, Any] = {}
+        self._preferred_tier: str | None = None
         self._cookie_jar = http.cookiejar.CookieJar()
         self._urllib_opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self._cookie_jar)
@@ -223,6 +224,20 @@ class HttpClient:
                 error=f"{type(exc).__name__}: {exc}",
             )
 
+    def _dispatch_tier(
+        self,
+        tier: str,
+        method: str,
+        url: str,
+        headers: dict[str, str] | None = None,
+        params: dict[str, Any] | None = None,
+        data: Any = None,
+        json_body: Any = None,
+    ) -> HttpResponse:
+        if tier == "urllib":
+            return self._request_urllib(method, url, headers, params, data, json_body)
+        return self._request_cffi(tier, method, url, headers, params, data, json_body)
+
     def request(
         self,
         method: str,
@@ -232,31 +247,43 @@ class HttpClient:
         data: Any = None,
         json_body: Any = None,
     ) -> HttpResponse:
-        """Execute HTTP request through resilient fallback chain."""
+        """Execute HTTP request through resilient fallback chain.
+
+        When persist_cookies=True, pins the first tier that succeeds so multi-step
+        cookie flows (e.g. FreeUSSMS catalog-session -> numbers) always stay on the
+        cookie-holding session instead of retrying a cookieless tier first.
+        """
+        tiers: list[str] = ["chrome", "safari"] if self._cffi_available else []
+        if self.persist_cookies and self._preferred_tier:
+            if self._preferred_tier == "urllib":
+                tiers = ["urllib"] + [t for t in tiers if t != "urllib"]
+            elif self._preferred_tier in tiers:
+                tiers = [self._preferred_tier] + [t for t in tiers if t != self._preferred_tier]
+
         last_resp: HttpResponse | None = None
 
-        if self._cffi_available:
-            # Tier 1: curl_cffi(chrome)
-            resp1 = self._request_cffi("chrome", method, url, headers, params, data, json_body)
-            if resp1.ok or (resp1.status > 0 and resp1.status != 403):
-                return resp1
-            last_resp = resp1
-
-            # Tier 2: curl_cffi(safari) on TLS reset (status==0) or HTTP 403
-            resp2 = self._request_cffi("safari", method, url, headers, params, data, json_body)
-            if resp2.ok or (resp2.status > 0 and resp2.status != 403):
-                return resp2
-            # Prefer a concrete HTTP 403 response over status 0 error
-            if resp2.status > 0 or last_resp.status == 0:
-                last_resp = resp2
+        for tier in tiers:
+            resp = self._dispatch_tier(tier, method, url, headers, params, data, json_body)
+            if resp.ok:
+                if self.persist_cookies:
+                    self._preferred_tier = tier
+                return resp
+            if resp.status > 0 and resp.status != 403:
+                return resp
+            if last_resp is None or resp.status > 0 or last_resp.status == 0:
+                last_resp = resp
 
         # Tier 3: stdlib urllib fallback (only when prior tiers failed with network/TLS error or cffi unavailable)
-        if last_resp is None or last_resp.status == 0:
+        if "urllib" not in tiers and (last_resp is None or last_resp.status == 0):
             resp3 = self._request_urllib(method, url, headers, params, data, json_body)
-            if resp3.ok or last_resp is None or (resp3.status > 0 and last_resp.status == 0):
+            if resp3.ok:
+                if self.persist_cookies:
+                    self._preferred_tier = "urllib"
+                return resp3
+            if last_resp is None or (resp3.status > 0 and last_resp.status == 0):
                 return resp3
 
-        return last_resp
+        return last_resp if last_resp is not None else HttpResponse(status=0, text="", error="no HTTP tiers available")
 
     def get(
         self,
