@@ -7,7 +7,7 @@
     "status": "healthy"
   },
   "freeussms": {
-    "activeCount": 96,
+    "activeCount": 97,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
     "lastDropAt": null,
