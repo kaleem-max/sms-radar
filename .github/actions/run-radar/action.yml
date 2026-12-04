@@ -23,7 +23,7 @@ inputs:
     required: false
     default: "false"
   express_loop:
-    description: Enable Express Fast-Lane (T+85s & T+170s passes on freeussms + temp_number)
+    description: Enable Express Fast-Lane (UTC-governed passes on freeussms [1s SSE] + temp_number + proxied)
     required: false
     default: "false"
   ntfy_topic:
@@ -51,7 +51,7 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      run: pip install --disable-pip-version-check -r requirements.txt
 
     - name: Execute radar.py
       id: run

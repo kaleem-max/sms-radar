@@ -352,13 +352,13 @@ export function planCronActions(cron, scheduledTime) {
   }
 
   if (cron === CRON_SWEEP) {
-    // UTC minute-of-day burst-overlap guard:
-    //   02:28–03:06 UTC -> 148..186
-    //   14:28–14:52 UTC -> 868..892
+    // UTC minute-of-day burst-overlap guard (tightened so 03:05 UTC & 14:50 UTC are ACTIVE):
+    //   02:28–03:04 UTC -> 148..184 (burst_morning hands off cleanly before 03:05:00Z)
+    //   14:28–14:49 UTC -> 868..889 (burst_evening hands off cleanly before 14:50:00Z)
     const utcMinutesOfDay = utcHour * 60 + utcMinute;
     const inBurstOverlap =
-      (utcMinutesOfDay >= 148 && utcMinutesOfDay <= 186) ||
-      (utcMinutesOfDay >= 868 && utcMinutesOfDay <= 892);
+      (utcMinutesOfDay >= 148 && utcMinutesOfDay <= 184) ||
+      (utcMinutesOfDay >= 868 && utcMinutesOfDay <= 889);
 
     const dispatch = inBurstOverlap
       ? null

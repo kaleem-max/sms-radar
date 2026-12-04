@@ -1,9 +1,18 @@
-"""Multi-tier TLS-resilient HTTP client: curl_cffi(chrome) -> curl_cffi(safari) -> urllib."""
+"""Multi-tier TLS-resilient, thread-safe HTTP/2 client: curl_cffi(chrome) -> curl_cffi(safari) -> urllib.
+
+Thread safety:
+- curl_cffi.Session is NOT safe to share concurrently across threads.
+- Every thread receives its own persistent Session via threading.local() for full HTTP/2
+  keep-alive connection reuse without cross-thread races.
+- All created thread-local sessions are tracked in a locked registry and closed cleanly
+  in close() / context manager exit so zero sockets leak.
+"""
 
 from __future__ import annotations
 
 import http.cookiejar
 import json
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -54,10 +63,23 @@ def is_cloudflare_challenge(status: int, headers: dict[str, str], text: str) -> 
 
 
 class HttpClient:
-    """Resilient HTTP client with optional session cookies and 3-tier TLS fallback."""
+    """Resilient HTTP client with thread-local HTTP/2 session pooling and 3-tier TLS fallback."""
 
-    def __init__(self, timeout: int = 20, persist_cookies: bool = False) -> None:
-        self.timeout = timeout
+    def __init__(
+        self,
+        timeout: int | float | tuple[float, float] = (5.0, 15.0),
+        persist_cookies: bool = False,
+        connect_timeout: float | None = None,
+    ) -> None:
+        if isinstance(timeout, tuple):
+            self.connect_timeout = float(timeout[0])
+            self.read_timeout = float(timeout[1])
+            self.timeout: float | tuple[float, float] = (self.connect_timeout, self.read_timeout)
+        else:
+            self.read_timeout = float(timeout)
+            self.connect_timeout = float(connect_timeout) if connect_timeout is not None else min(5.0, self.read_timeout)
+            self.timeout = (self.connect_timeout, self.read_timeout)
+
         self.persist_cookies = persist_cookies
         self._cffi_available = False
         self._cffi_requests: Any = None
@@ -69,29 +91,61 @@ class HttpClient:
         except ImportError:
             self._cffi_available = False
 
-        self._sessions: dict[str, Any] = {}
+        # Thread-local curl_cffi sessions + locked global registry for leak-free teardown
+        self._local = threading.local()
+        self._sessions_lock = threading.Lock()
+        self._all_sessions: list[Any] = []
         self._preferred_tier: str | None = None
+
+        # Stdlib urllib cookie jar (used when curl_cffi unavailable or tier-3 fallback)
         self._cookie_jar = http.cookiejar.CookieJar()
         self._urllib_opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self._cookie_jar)
         )
 
+    def __enter__(self) -> HttpClient:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    def _get_thread_sessions(self) -> dict[str, Any]:
+        sessions = getattr(self._local, "sessions", None)
+        if sessions is None:
+            sessions = {}
+            self._local.sessions = sessions
+        return sessions
+
     def _get_cffi_session(self, impersonate: str) -> Any:
-        if self.persist_cookies:
-            sess = self._sessions.get(impersonate)
-            if sess is None:
-                sess = self._cffi_requests.Session(impersonate=impersonate)
-                self._sessions[impersonate] = sess
-            return sess
-        return self._cffi_requests.Session(impersonate=impersonate)
+        """Return this thread's persistent curl_cffi.Session for `impersonate`."""
+        sessions = self._get_thread_sessions()
+        sess = sessions.get(impersonate)
+        if sess is None:
+            sess = self._cffi_requests.Session(impersonate=impersonate)
+            sessions[impersonate] = sess
+            with self._sessions_lock:
+                self._all_sessions.append(sess)
+        elif not self.persist_cookies:
+            # Stateless cookie semantics while keeping TCP/TLS/HTTP2 connections pooled!
+            try:
+                sess.cookies.clear()
+            except Exception:
+                pass
+        return sess
 
     def close(self) -> None:
-        for sess in self._sessions.values():
+        """Close every thread-local curl_cffi.Session created across all worker threads."""
+        with self._sessions_lock:
+            to_close = list(self._all_sessions)
+            self._all_sessions.clear()
+        for sess in to_close:
             try:
                 sess.close()
             except Exception:
                 pass
-        self._sessions.clear()
+        sessions = getattr(self._local, "sessions", None)
+        if isinstance(sessions, dict):
+            sessions.clear()
 
     def _request_cffi(
         self,
@@ -139,12 +193,6 @@ class HttpClient:
                 cf_challenged=False,
                 error=f"{type(exc).__name__}: {exc}",
             )
-        finally:
-            if not self.persist_cookies:
-                try:
-                    sess.close()
-                except Exception:
-                    pass
 
     def _request_urllib(
         self,
@@ -181,7 +229,7 @@ class HttpClient:
         t0 = time.perf_counter()
         opener = self._urllib_opener if self.persist_cookies else urllib.request.build_opener()
         try:
-            with opener.open(req, timeout=self.timeout) as resp:
+            with opener.open(req, timeout=self.read_timeout) as resp:
                 raw = resp.read()
                 elapsed = round((time.perf_counter() - t0) * 1000, 1)
                 hdrs = {str(k): str(v) for k, v in resp.headers.items()}

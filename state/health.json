@@ -21,7 +21,7 @@
     "status": "healthy"
   },
   "temp_number": {
-    "activeCount": 20,
+    "activeCount": 50,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
     "lastDropAt": "2026-12-04T07:13:58Z",

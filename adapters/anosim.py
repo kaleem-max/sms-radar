@@ -1,12 +1,25 @@
-"""Anosim.net 13-24 KB by-isoAlpha2 fragment adapter + selective inbox freshness verifier."""
+"""Anosim.net 13-24 KB by-isoAlpha2 fragment adapter + selective inbox freshness verifier.
+
+Phase 2 hardening:
+- Drops 0-SIM country PT (24 -> 23 countries) to stay cleanly under IIS's ~25 req/IP cap.
+- Global thread-safe pacing lock shared across ThreadPoolExecutor(max_workers=2) enforcing
+  0.45s +- 0.05s spacing between ANY two outbound request starts globally.
+- No immediate in-loop 503 retries (which amplify IIS load); instead collects failed 503/429
+  countries and runs 1 bounded sequential cool-off retry pass (3.0s cool-off, max 5 retries,
+  0.6s spacing) if deadline permits.
+- Loud partial-failure observability: sets degraded=True, complete_fetch=False, and reports
+  exact failed_countries + retry_recoveries.
+"""
 
 from __future__ import annotations
 
+import random
 import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from typing import Callable
 from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
@@ -20,12 +33,15 @@ ANOSIM_INBOX_TZ = ZoneInfo("Europe/Berlin")
 MAX_INBOX_VERIFICATIONS_PER_SWEEP = 10
 ANOSIM_MAX_AGE_WITH_SKEW_HOURS = 8.0
 ANOSIM_DEFAULT_MAX_WORKERS = 2
-ANOSIM_DEFAULT_STAGGER_SECONDS = 0.30
-ANOSIM_DEFAULT_RETRY_BACKOFF_SECONDS = 1.2
+ANOSIM_DEFAULT_STAGGER_SECONDS = 0.45
+ANOSIM_DEFAULT_STAGGER_JITTER = 0.05
+ANOSIM_DEFAULT_COOLOFF_SECONDS = 3.0
+ANOSIM_DEFAULT_RETRY_SPACING_SECONDS = 0.60
+ANOSIM_MAX_503_RETRIES = 5
 
-# Non-hyphenated canonical slugs required by anosim.net
-# Ordered Tier-1/2 highest-value markets first; strictly includes only countries
-# empirically verified to host active non-archived SIMs (MT omitted: 0 active)
+# Non-hyphenated canonical slugs required by anosim.net.
+# Ordered Tier-1/2 highest-value markets first; strictly includes ONLY the 23 countries
+# empirically verified to host active non-archived SIMs (MT & PT omitted: 0 active SIMs).
 ANOSIM_SLUGS: dict[str, str] = {
     "US": "unitedstates",
     "GB": "unitedkingdom",
@@ -40,7 +56,6 @@ ANOSIM_SLUGS: dict[str, str] = {
     "ES": "spain",
     "AT": "austria",
     "BE": "belgium",
-    "PT": "portugal",
     "CZ": "czechrepublic",
     "PL": "poland",
     "LT": "lithuania",
@@ -145,24 +160,26 @@ class AnosimAdapter(BaseAdapter):
         self,
         max_workers: int = ANOSIM_DEFAULT_MAX_WORKERS,
         stagger_seconds: float = ANOSIM_DEFAULT_STAGGER_SECONDS,
-        retry_backoff_seconds: float = ANOSIM_DEFAULT_RETRY_BACKOFF_SECONDS,
+        stagger_jitter: float = ANOSIM_DEFAULT_STAGGER_JITTER,
+        cooloff_seconds: float = ANOSIM_DEFAULT_COOLOFF_SECONDS,
+        retry_spacing_seconds: float = ANOSIM_DEFAULT_RETRY_SPACING_SECONDS,
+        max_503_retries: int = ANOSIM_MAX_503_RETRIES,
+        retry_backoff_seconds: float | None = None,  # backward-compatible alias for cooloff_seconds
+        sleep_fn: Callable[[float], None] | None = None,
+        monotonic_fn: Callable[[], float] | None = None,
     ) -> None:
         self.max_workers = max(1, int(max_workers))
         self.stagger_seconds = max(0.0, float(stagger_seconds))
-        self.retry_backoff_seconds = max(0.0, float(retry_backoff_seconds))
-
-    def _get_with_retry(
-        self,
-        client: HttpClient,
-        url: str,
-        params: dict | None = None,
-    ) -> HttpResponse:
-        resp = client.get(url, params=params)
-        if not resp.ok and not resp.cf_challenged and resp.status in (0, 429, 503):
-            if self.retry_backoff_seconds > 0:
-                time.sleep(self.retry_backoff_seconds)
-            resp = client.get(url, params=params)
-        return resp
+        self.stagger_jitter = max(0.0, float(stagger_jitter)) if self.stagger_seconds > 0 else 0.0
+        self.cooloff_seconds = (
+            max(0.0, float(retry_backoff_seconds))
+            if retry_backoff_seconds is not None
+            else max(0.0, float(cooloff_seconds))
+        )
+        self.retry_spacing_seconds = max(0.0, float(retry_spacing_seconds))
+        self.max_503_retries = max(0, int(max_503_retries))
+        self._sleep = sleep_fn or time.sleep
+        self._mono = monotonic_fn or time.monotonic
 
     def fetch(
         self,
@@ -171,6 +188,7 @@ class AnosimAdapter(BaseAdapter):
         known_seen: set[str] | None = None,
         now_utc: datetime | None = None,
         target_isos: list[str] | tuple[str, ...] | None = None,
+        deadline_mono: float | None = None,
     ) -> AdapterFetchResult:
         seen = known_seen or set()
         if target_isos is not None:
@@ -185,31 +203,40 @@ class AnosimAdapter(BaseAdapter):
             is_subset = False
 
         records_by_e164: dict[str, NumberRecord] = {}
-        # Subset Express fetches MUST always mark complete_fetch=False so 60d pruning
-        # and health.json activeCount (24-country total) are never distorted.
-        complete = not is_subset
         cf_challenged = False
-        errors: list[str] = []
+        failed_countries: dict[str, str] = {}
+        retry_candidates: list[str] = []
+        retry_recoveries = 0
         ok_count = 0
 
-        # Light shared pacing gate to prevent IIS/Plesk ASP.NET HTTP 503 burst throttling
+        # Global thread-safe pacing lock: strictly serializes outbound request start slots
+        # at stagger_seconds +- stagger_jitter across all concurrent workers while allowing RTT overlap.
         pace_lock = threading.Lock()
-        next_slot = [0.0]
+        next_slot: list[float | None] = [None]
 
-        def _wait_stagger() -> None:
-            if self.stagger_seconds <= 0:
+        def _wait_global_pace() -> None:
+            if self.stagger_seconds <= 0.0:
                 return
+            jitter = random.uniform(-self.stagger_jitter, self.stagger_jitter) if self.stagger_jitter > 0.0 else 0.0
+            gap = max(0.0, self.stagger_seconds + jitter)
             with pace_lock:
-                now_m = time.monotonic()
-                wait = next_slot[0] - now_m
-                scheduled = max(now_m, next_slot[0])
-                next_slot[0] = scheduled + self.stagger_seconds
-            if wait > 0:
-                time.sleep(wait)
+                now_m = self._mono()
+                slot = next_slot[0]
+                if slot is None:
+                    next_slot[0] = now_m + gap
+                    return
+                wait = slot - now_m
+                if wait > 0.0:
+                    next_slot[0] = slot + gap
+                else:
+                    next_slot[0] = now_m + gap
+                    return
+            if wait > 0.0:
+                self._sleep(wait)
 
         def _fetch_one(iso: str) -> tuple[str, HttpResponse]:
-            _wait_stagger()
-            return iso, self._get_with_retry(client, ANOSIM_FRAGMENT_URL, params={"isoAlpha2": iso})
+            _wait_global_pace()
+            return iso, client.get(ANOSIM_FRAGMENT_URL, params={"isoAlpha2": iso})
 
         with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
             futures = {pool.submit(_fetch_one, iso): iso for iso in isos}
@@ -217,24 +244,67 @@ class AnosimAdapter(BaseAdapter):
                 iso, resp = fut.result()
                 if resp.cf_challenged:
                     cf_challenged = True
-                if not resp.ok:
-                    complete = False
-                    errors.append(f"{iso}:HTTP {resp.status}")
-                    continue
-                ok_count += 1
-                for rec in parse_anosim_fragment(resp.text, iso):
-                    if rec.e164 not in records_by_e164:
-                        records_by_e164[rec.e164] = rec
+                if resp.ok:
+                    ok_count += 1
+                    for rec in parse_anosim_fragment(resp.text, iso):
+                        if rec.e164 not in records_by_e164:
+                            records_by_e164[rec.e164] = rec
+                else:
+                    err_label = f"HTTP {resp.status}" if resp.status > 0 else (resp.error or "network_error")
+                    failed_countries[iso] = err_label
+                    if not resp.cf_challenged and resp.status in (0, 429, 503):
+                        retry_candidates.append(iso)
+
+        # Bounded sequential cool-off retry pass for transient 503/429 (max 5 retries, 0.6s spacing)
+        if retry_candidates and self.max_503_retries > 0:
+            # Preserve tier priority order from ANOSIM_SLUGS
+            iso_rank = {code: idx for idx, code in enumerate(isos)}
+            retry_candidates.sort(key=lambda c: iso_rank.get(c, 999))
+            bounded = retry_candidates[: self.max_503_retries]
+
+            has_budget = (
+                deadline_mono is None
+                or (self._mono() + self.cooloff_seconds + 5.0) < deadline_mono
+            )
+            if has_budget:
+                if self.cooloff_seconds > 0.0:
+                    self._sleep(self.cooloff_seconds)
+                for idx, iso in enumerate(bounded):
+                    if deadline_mono is not None and (self._mono() + 3.0) >= deadline_mono:
+                        break
+                    if idx > 0 and self.retry_spacing_seconds > 0.0:
+                        self._sleep(self.retry_spacing_seconds)
+                    resp = client.get(ANOSIM_FRAGMENT_URL, params={"isoAlpha2": iso})
+                    if resp.cf_challenged:
+                        cf_challenged = True
+                    if resp.ok:
+                        ok_count += 1
+                        retry_recoveries += 1
+                        failed_countries.pop(iso, None)
+                        for rec in parse_anosim_fragment(resp.text, iso):
+                            if rec.e164 not in records_by_e164:
+                                records_by_e164[rec.e164] = rec
+                    else:
+                        failed_countries[iso] = (
+                            f"HTTP {resp.status}" if resp.status > 0 else (resp.error or "network_error")
+                        )
 
         if ok_count == 0:
+            err_str = "; ".join(f"{k}:{v}" for k, v in failed_countries.items()) or "all anosim fragments failed"
             return AdapterFetchResult(
                 provider=self.name,
                 numbers=[],
                 complete_fetch=False,
                 cf_challenged=cf_challenged,
-                error="; ".join(errors) or "all anosim fragments failed",
+                error=err_str,
+                degraded=True,
+                failed_countries=failed_countries,
+                retry_recoveries=retry_recoveries,
             )
 
+        # Subset Express fetches MUST always mark complete_fetch=False so 60d pruning
+        # and health.json activeCount (23-country total) are never distorted.
+        complete = (not is_subset) and (len(failed_countries) == 0)
         records = list(records_by_e164.values())
 
         # Selective inbox verification ONLY for unseen active numbers when mode != "seed"
@@ -245,8 +315,12 @@ class AnosimAdapter(BaseAdapter):
                 if idx >= MAX_INBOX_VERIFICATIONS_PER_SWEEP:
                     rec.unverified = True
                     continue
-                _wait_stagger()
-                ib_resp = self._get_with_retry(client, rec.inbox_url)
+                _wait_global_pace()
+                ib_resp = client.get(rec.inbox_url)
+                if not ib_resp.ok and not ib_resp.cf_challenged and ib_resp.status in (0, 429, 503):
+                    if self.retry_spacing_seconds > 0.0:
+                        self._sleep(self.retry_spacing_seconds)
+                    ib_resp = client.get(rec.inbox_url)
                 if ib_resp.ok:
                     count, oldest_utc, capped_50 = parse_anosim_inbox_freshness(ib_resp.text)
                     rec.sms_count = count
@@ -261,10 +335,14 @@ class AnosimAdapter(BaseAdapter):
             if failed_unseen:
                 records = [r for r in records if r.e164 not in failed_unseen]
 
+        degraded = bool(failed_countries) or (not is_subset and not complete)
         return AdapterFetchResult(
             provider=self.name,
             numbers=records,
             complete_fetch=complete,
             cf_challenged=cf_challenged,
             error=None,
+            degraded=degraded,
+            failed_countries=failed_countries,
+            retry_recoveries=retry_recoveries,
         )

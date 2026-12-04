@@ -122,16 +122,15 @@ test("Cron #1 dispatches burst_morning at 02:28 UTC and burst_evening at 14:28 U
   }
 });
 
-test("Cron #2 (*/5) UTC minute-of-day burst-overlap guard skips 02:28–03:06 & 14:28–14:52 and runs adjacent ticks", async () => {
+test("Cron #2 (*/5) UTC minute-of-day burst-overlap guard skips 02:28–03:04 & 14:28–14:49 and activates 03:05 & 14:50", async () => {
   const skippedTimes = [
     "2026-12-03T02:30:00Z",
     "2026-12-03T02:35:00Z",
     "2026-12-03T02:50:00Z",
     "2026-12-03T03:00:00Z",
-    "2026-12-03T03:05:00Z",
     "2026-12-03T14:30:00Z",
     "2026-12-03T14:40:00Z",
-    "2026-12-03T14:50:00Z",
+    "2026-12-03T14:45:00Z",
   ];
 
   for (const iso of skippedTimes) {
@@ -152,11 +151,13 @@ test("Cron #2 (*/5) UTC minute-of-day burst-overlap guard skips 02:28–03:06 & 
     );
   }
 
-  // Adjacent boundaries right outside both windows MUST dispatch sweep
+  // Adjacent boundaries right outside both windows (including newly activated 03:05 & 14:50 UTC) MUST dispatch sweep
   for (const iso of [
     "2026-12-03T02:25:00Z",
+    "2026-12-03T03:05:00Z",
     "2026-12-03T03:10:00Z",
     "2026-12-03T14:25:00Z",
+    "2026-12-03T14:50:00Z",
     "2026-12-03T14:55:00Z",
   ]) {
     const plan = planCronActions(CRON_SWEEP, Date.parse(iso));

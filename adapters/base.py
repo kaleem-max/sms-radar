@@ -34,10 +34,23 @@ class AdapterFetchResult:
     error: str | None = None
     country_skipped: int = 0
     elapsed_seconds: float = 0.0
+    degraded: bool = False
+    failed_countries: dict[str, str] = field(default_factory=dict)
+    retry_recoveries: int = 0
+    revision: str | None = None
 
     @property
     def ok(self) -> bool:
         return self.error is None and not self.cf_challenged
+
+    @property
+    def health_status(self) -> str:
+        """Canonical per-fetch adapter health: 'failed', 'degraded', or 'healthy'."""
+        if not self.ok:
+            return "failed"
+        if self.degraded or not self.complete_fetch or bool(self.failed_countries):
+            return "degraded"
+        return "healthy"
 
 
 class BaseAdapter(ABC):

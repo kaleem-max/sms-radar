@@ -24,7 +24,7 @@ on:
         default: false
         type: boolean
       express_loop:
-        description: Enable Strategy 4 Express Fast-Lane (T+85s & T+170s freeussms + temp_number passes)
+        description: Enable Express Fast-Lane (UTC-governed passes on freeussms [1s SSE] + temp_number + proxied)
         required: false
         default: "false"
         type: string
@@ -38,7 +38,7 @@ concurrency:
 jobs:
   attempt_1:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ (inputs.mode == 'burst_morning' || inputs.mode == 'burst_evening') && 42 || 6 }}
     permissions:
       contents: write
     outputs:
@@ -66,7 +66,7 @@ jobs:
     needs: attempt_1
     if: needs.attempt_1.outputs.retry_needed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ (inputs.mode == 'burst_morning' || inputs.mode == 'burst_evening') && 42 || 6 }}
     permissions:
       contents: write
     outputs:
@@ -95,7 +95,7 @@ jobs:
     needs: attempt_2
     if: needs.attempt_2.outputs.retry_needed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ (inputs.mode == 'burst_morning' || inputs.mode == 'burst_evening') && 42 || 6 }}
     permissions:
       contents: write
     steps:
