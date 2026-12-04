@@ -10,7 +10,7 @@
     "activeCount": 97,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": null,
+    "lastDropAt": "2026-12-04T03:02:10Z",
     "status": "healthy"
   },
   "proxied": {
@@ -24,7 +24,7 @@
     "activeCount": 20,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": "2026-12-03T17:18:59Z",
+    "lastDropAt": "2026-12-04T02:58:04Z",
     "status": "healthy"
   }
 }

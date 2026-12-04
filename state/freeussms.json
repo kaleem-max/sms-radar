@@ -2,7 +2,7 @@
   "activeCount": 97,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": null,
+  "lastDropAt": "2026-12-04T03:02:10Z",
   "seen": {
     "+12159865972": {
       "countryIso": "US",
@@ -159,6 +159,12 @@
       "createdAt": null,
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": 79
+    },
+    "+13322584007": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-04T03:02:10Z",
+      "smsCount": 0
     },
     "+13363255233": {
       "countryIso": "US",
@@ -495,6 +501,12 @@
       "createdAt": null,
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": 2
+    },
+    "+15856069256": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-04T03:02:10Z",
+      "smsCount": 0
     },
     "+16105698525": {
       "countryIso": "US",
