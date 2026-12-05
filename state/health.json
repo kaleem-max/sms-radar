@@ -14,7 +14,7 @@
     "status": "healthy"
   },
   "proxied": {
-    "activeCount": 23,
+    "activeCount": 21,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
     "lastDropAt": null,
