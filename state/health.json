@@ -14,10 +14,10 @@
     "status": "healthy"
   },
   "proxied": {
-    "activeCount": 21,
+    "activeCount": 22,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": null,
+    "lastDropAt": "2026-12-06T16:51:14Z",
     "status": "healthy"
   },
   "temp_number": {
