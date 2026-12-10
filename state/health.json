@@ -14,17 +14,17 @@
     "status": "healthy"
   },
   "proxied": {
-    "activeCount": 18,
+    "activeCount": 20,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": "2026-12-09T14:18:26Z",
+    "lastDropAt": "2026-12-10T03:01:32Z",
     "status": "healthy"
   },
   "temp_number": {
     "activeCount": 50,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": "2026-12-09T14:38:37Z",
+    "lastDropAt": "2026-12-10T02:38:36Z",
     "status": "healthy"
   }
 }
