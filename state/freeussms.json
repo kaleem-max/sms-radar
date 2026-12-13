@@ -1,9 +1,15 @@
 {
-  "activeCount": 98,
+  "activeCount": 104,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": "2026-12-13T08:56:06Z",
+  "lastDropAt": "2026-12-13T09:01:16Z",
   "seen": {
+    "+12159398331": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-13T09:01:16Z",
+      "smsCount": 0
+    },
     "+12159398438": {
       "countryIso": "US",
       "createdAt": null,
@@ -57,6 +63,12 @@
       "createdAt": null,
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": 180
+    },
+    "+12677187496": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-13T09:01:16Z",
+      "smsCount": 0
     },
     "+12677429654": {
       "countryIso": "US",
@@ -292,6 +304,12 @@
       "firstSeenAt": "2026-12-08T10:11:16Z",
       "smsCount": 0
     },
+    "+14123908297": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-13T09:01:16Z",
+      "smsCount": 0
+    },
     "+14124301097": {
       "countryIso": "US",
       "createdAt": null,
@@ -303,6 +321,12 @@
       "createdAt": null,
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": 187
+    },
+    "+14125154217": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-13T09:01:16Z",
+      "smsCount": 0
     },
     "+14126897039": {
       "countryIso": "US",
@@ -736,6 +760,12 @@
       "firstSeenAt": "2026-12-04T03:11:09Z",
       "smsCount": 0
     },
+    "+16313528225": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-13T09:01:16Z",
+      "smsCount": 0
+    },
     "+16313528644": {
       "countryIso": "US",
       "createdAt": null,
@@ -753,6 +783,12 @@
       "createdAt": null,
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": 13
+    },
+    "+16314063934": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-13T09:01:16Z",
+      "smsCount": 0
     },
     "+16315073771": {
       "countryIso": "US",
