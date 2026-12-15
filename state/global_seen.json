@@ -179,6 +179,10 @@
     "firstSeenAt": "2026-12-06T14:38:32Z",
     "provider": "temp_number"
   },
+  "+12267560080": {
+    "firstSeenAt": "2026-12-15T02:38:44Z",
+    "provider": "temp_number"
+  },
   "+12267560082": {
     "firstSeenAt": "2026-12-14T14:36:19Z",
     "provider": "temp_number"
@@ -247,6 +251,10 @@
     "firstSeenAt": "2026-12-14T02:40:03Z",
     "provider": "temp_number"
   },
+  "+12267714391": {
+    "firstSeenAt": "2026-12-15T02:38:44Z",
+    "provider": "temp_number"
+  },
   "+12267714395": {
     "firstSeenAt": "2026-12-12T14:39:53Z",
     "provider": "temp_number"
@@ -267,8 +275,16 @@
     "firstSeenAt": "2026-12-12T02:41:40Z",
     "provider": "temp_number"
   },
+  "+12267737164": {
+    "firstSeenAt": "2026-12-15T02:38:44Z",
+    "provider": "temp_number"
+  },
   "+12267737753": {
     "firstSeenAt": "2026-12-14T14:36:19Z",
+    "provider": "temp_number"
+  },
+  "+12267737943": {
+    "firstSeenAt": "2026-12-15T02:38:44Z",
     "provider": "temp_number"
   },
   "+12267738310": {
@@ -385,6 +401,10 @@
   },
   "+13146419194": {
     "firstSeenAt": "2026-12-09T14:18:26Z",
+    "provider": "proxied"
+  },
+  "+13146469244": {
+    "firstSeenAt": "2026-12-15T03:00:08Z",
     "provider": "proxied"
   },
   "+13152785562": {
@@ -1727,6 +1747,10 @@
     "firstSeenAt": "2026-12-02T17:18:25Z",
     "provider": "anosim"
   },
+  "+3197058040200": {
+    "firstSeenAt": "2026-12-15T02:38:44Z",
+    "provider": "temp_number"
+  },
   "+3197058040203": {
     "firstSeenAt": "2026-12-14T14:36:19Z",
     "provider": "temp_number"
@@ -2163,6 +2187,10 @@
     "firstSeenAt": "2026-12-14T14:36:19Z",
     "provider": "temp_number"
   },
+  "+32468832300": {
+    "firstSeenAt": "2026-12-15T02:38:44Z",
+    "provider": "temp_number"
+  },
   "+32468832301": {
     "firstSeenAt": "2026-12-11T14:36:21Z",
     "provider": "temp_number"
@@ -2213,6 +2241,10 @@
   },
   "+32468832661": {
     "firstSeenAt": "2026-12-12T02:41:40Z",
+    "provider": "temp_number"
+  },
+  "+32468832664": {
+    "firstSeenAt": "2026-12-15T02:38:44Z",
     "provider": "temp_number"
   },
   "+32468832726": {
