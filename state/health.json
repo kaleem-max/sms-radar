@@ -24,7 +24,7 @@
     "activeCount": 50,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": "2026-12-15T10:23:28Z",
+    "lastDropAt": "2026-12-15T14:38:38Z",
     "status": "healthy"
   }
 }
