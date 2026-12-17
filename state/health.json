@@ -7,7 +7,7 @@
     "status": "healthy"
   },
   "freeussms": {
-    "activeCount": 103,
+    "activeCount": 104,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
     "lastDropAt": "2026-12-13T09:01:16Z",
@@ -22,7 +22,7 @@
   },
   "temp_number": {
     "activeCount": 50,
-    "consecutiveFailures": 1,
+    "consecutiveFailures": 0,
     "degradedAlertSent": false,
     "lastDropAt": "2026-12-16T14:38:58Z",
     "status": "healthy"
