@@ -479,6 +479,10 @@
     "firstSeenAt": "2026-12-15T03:00:08Z",
     "provider": "proxied"
   },
+  "+13147285638": {
+    "firstSeenAt": "2026-12-17T16:26:10Z",
+    "provider": "anosim"
+  },
   "+13152785562": {
     "firstSeenAt": "2026-12-04T03:11:09Z",
     "provider": "freeussms"
