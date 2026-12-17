@@ -1,8 +1,8 @@
 {
-  "activeCount": 20,
+  "activeCount": 18,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": "2026-12-15T03:00:08Z",
+  "lastDropAt": "2026-12-17T01:46:20Z",
   "seen": {
     "+13144480043": {
       "countryIso": "US",
@@ -93,6 +93,12 @@
       "createdAt": "2026-11-08T23:54:27Z",
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": null
+    },
+    "+41784635816": {
+      "countryIso": "CH",
+      "createdAt": "2026-12-17T01:45:03Z",
+      "firstSeenAt": "2026-12-17T01:46:20Z",
+      "smsCount": 0
     },
     "+41784636041": {
       "countryIso": "CH",
