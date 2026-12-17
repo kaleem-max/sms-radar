@@ -1,8 +1,8 @@
 {
-  "activeCount": 109,
+  "activeCount": 116,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": "2026-12-17T03:16:18Z",
+  "lastDropAt": "2026-12-17T03:21:10Z",
   "seen": {
     "+12159398331": {
       "countryIso": "US",
@@ -262,6 +262,12 @@
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": 166
     },
+    "+14122872185": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-17T03:21:10Z",
+      "smsCount": 0
+    },
     "+14122879423": {
       "countryIso": "US",
       "createdAt": null,
@@ -326,6 +332,12 @@
       "countryIso": "US",
       "createdAt": null,
       "firstSeenAt": "2026-12-13T09:01:16Z",
+      "smsCount": 0
+    },
+    "+14125868830": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-17T03:21:10Z",
       "smsCount": 0
     },
     "+14125890974": {
@@ -400,6 +412,18 @@
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": 73
     },
+    "+14844293591": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-17T03:21:10Z",
+      "smsCount": 0
+    },
+    "+14845714191": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-17T03:21:10Z",
+      "smsCount": 0
+    },
     "+14846137493": {
       "countryIso": "US",
       "createdAt": null,
@@ -464,6 +488,12 @@
       "countryIso": "US",
       "createdAt": null,
       "firstSeenAt": "2026-12-08T10:11:16Z",
+      "smsCount": 0
+    },
+    "+14849401499": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-17T03:21:10Z",
       "smsCount": 0
     },
     "+15162091776": {
@@ -879,6 +909,18 @@
       "createdAt": null,
       "firstSeenAt": "2026-12-02T17:18:25Z",
       "smsCount": 68
+    },
+    "+18142807423": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-17T03:21:10Z",
+      "smsCount": 0
+    },
+    "+18142808404": {
+      "countryIso": "US",
+      "createdAt": null,
+      "firstSeenAt": "2026-12-17T03:21:10Z",
+      "smsCount": 0
     },
     "+18146898653": {
       "countryIso": "US",
