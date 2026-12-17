@@ -7,10 +7,10 @@
     "status": "healthy"
   },
   "freeussms": {
-    "activeCount": 105,
+    "activeCount": 109,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": "2026-12-17T03:13:15Z",
+    "lastDropAt": "2026-12-17T03:16:18Z",
     "status": "healthy"
   },
   "proxied": {
@@ -22,7 +22,7 @@
   },
   "temp_number": {
     "activeCount": 50,
-    "consecutiveFailures": 0,
+    "consecutiveFailures": 1,
     "degradedAlertSent": false,
     "lastDropAt": "2026-12-17T02:43:40Z",
     "status": "healthy"
