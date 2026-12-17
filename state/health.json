@@ -1,9 +1,9 @@
 {
   "anosim": {
-    "activeCount": 68,
+    "activeCount": 69,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": null,
+    "lastDropAt": "2026-12-17T07:36:12Z",
     "status": "healthy"
   },
   "freeussms": {
