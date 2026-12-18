@@ -2,7 +2,7 @@
   "activeCount": 50,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": "2026-12-17T14:41:20Z",
+  "lastDropAt": "2026-12-18T02:36:22Z",
   "seen": {
     "+12264443228": {
       "countryIso": "US",
@@ -466,6 +466,12 @@
       "firstSeenAt": "2026-12-15T02:38:44Z",
       "smsCount": 6
     },
+    "+12267737990": {
+      "countryIso": "CA",
+      "createdAt": "2026-12-18T02:36:22Z",
+      "firstSeenAt": "2026-12-18T02:36:22Z",
+      "smsCount": 0
+    },
     "+12267738137": {
       "countryIso": "US",
       "createdAt": "2026-12-15T14:35:38Z",
@@ -514,11 +520,29 @@
       "firstSeenAt": "2026-12-17T14:41:20Z",
       "smsCount": 12
     },
+    "+12267739437": {
+      "countryIso": "CA",
+      "createdAt": "2026-12-18T02:36:22Z",
+      "firstSeenAt": "2026-12-18T02:36:22Z",
+      "smsCount": 0
+    },
     "+12267739744": {
       "countryIso": "CA",
       "createdAt": "2026-12-17T14:35:20Z",
       "firstSeenAt": "2026-12-17T14:41:20Z",
       "smsCount": 7
+    },
+    "+12267739752": {
+      "countryIso": "US",
+      "createdAt": "2026-12-18T02:36:22Z",
+      "firstSeenAt": "2026-12-18T02:36:22Z",
+      "smsCount": 0
+    },
+    "+12267739845": {
+      "countryIso": "US",
+      "createdAt": "2026-12-18T02:36:22Z",
+      "firstSeenAt": "2026-12-18T02:36:22Z",
+      "smsCount": 1
     },
     "+3197058025599": {
       "countryIso": "NL",
@@ -2266,6 +2290,12 @@
       "firstSeenAt": "2026-12-10T14:45:02Z",
       "smsCount": 1
     },
+    "+32468832169": {
+      "countryIso": "BE",
+      "createdAt": "2026-12-18T02:36:22Z",
+      "firstSeenAt": "2026-12-18T02:36:22Z",
+      "smsCount": 0
+    },
     "+32468832178": {
       "countryIso": "BE",
       "createdAt": "2026-12-13T14:34:42Z",
@@ -2420,6 +2450,12 @@
       "countryIso": "BE",
       "createdAt": "2026-12-17T02:35:40Z",
       "firstSeenAt": "2026-12-17T02:43:40Z",
+      "smsCount": 0
+    },
+    "+32468832601": {
+      "countryIso": "BE",
+      "createdAt": "2026-12-18T02:36:22Z",
+      "firstSeenAt": "2026-12-18T02:36:22Z",
       "smsCount": 0
     },
     "+32468832608": {
