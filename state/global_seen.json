@@ -3107,6 +3107,10 @@
     "firstSeenAt": "2026-12-03T03:47:29Z",
     "provider": "proxied"
   },
+  "+61480011860": {
+    "firstSeenAt": "2026-12-20T23:36:13Z",
+    "provider": "anosim"
+  },
   "+61480024319": {
     "firstSeenAt": "2026-12-03T03:47:29Z",
     "provider": "anosim"
