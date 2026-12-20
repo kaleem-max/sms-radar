@@ -8,14 +8,14 @@
   },
   "freeussms": {
     "activeCount": 121,
-    "consecutiveFailures": 743,
+    "consecutiveFailures": 746,
     "degradedAlertSent": true,
     "lastDropAt": "2026-12-17T03:26:17Z",
     "status": "degraded"
   },
   "proxied": {
     "activeCount": 17,
-    "consecutiveFailures": 5,
+    "consecutiveFailures": 8,
     "degradedAlertSent": true,
     "lastDropAt": "2026-12-17T03:00:01Z",
     "status": "degraded"
@@ -24,7 +24,7 @@
     "activeCount": 50,
     "consecutiveFailures": 0,
     "degradedAlertSent": false,
-    "lastDropAt": "2026-12-20T02:36:35Z",
+    "lastDropAt": "2026-12-20T14:41:38Z",
     "status": "healthy"
   }
 }
