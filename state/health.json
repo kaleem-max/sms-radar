@@ -8,7 +8,7 @@
   },
   "freeussms": {
     "activeCount": 121,
-    "consecutiveFailures": 1048,
+    "consecutiveFailures": 1049,
     "degradedAlertSent": true,
     "lastDropAt": "2026-12-17T03:26:17Z",
     "status": "degraded"
