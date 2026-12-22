@@ -1,6 +1,6 @@
 {
   "activeCount": 17,
-  "consecutiveFailures": 114,
+  "consecutiveFailures": 115,
   "degradedAlertSent": true,
   "lastDropAt": "2026-12-17T03:00:01Z",
   "seen": {
