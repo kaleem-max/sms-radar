@@ -1887,6 +1887,10 @@
     "firstSeenAt": "2026-12-15T03:00:08Z",
     "provider": "proxied"
   },
+  "+13147230335": {
+    "firstSeenAt": "2026-12-23T17:03:38Z",
+    "provider": "temp_number"
+  },
   "+13147285638": {
     "firstSeenAt": "2026-12-17T16:26:10Z",
     "provider": "anosim"
