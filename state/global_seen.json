@@ -1031,6 +1031,10 @@
     "firstSeenAt": "2026-12-15T02:38:44Z",
     "provider": "temp_number"
   },
+  "+12267737190": {
+    "firstSeenAt": "2026-12-23T02:42:52Z",
+    "provider": "temp_number"
+  },
   "+12267737424": {
     "firstSeenAt": "2026-12-19T14:51:14Z",
     "provider": "temp_number"
@@ -1109,6 +1113,10 @@
   },
   "+12267739060": {
     "firstSeenAt": "2026-12-21T14:41:21Z",
+    "provider": "temp_number"
+  },
+  "+12267739105": {
+    "firstSeenAt": "2026-12-23T02:42:52Z",
     "provider": "temp_number"
   },
   "+12267739197": {
@@ -6835,6 +6843,10 @@
     "firstSeenAt": "2026-12-14T18:43:28Z",
     "provider": "temp_number"
   },
+  "+32468832125": {
+    "firstSeenAt": "2026-12-23T02:42:52Z",
+    "provider": "temp_number"
+  },
   "+32468832136": {
     "firstSeenAt": "2026-12-13T14:38:42Z",
     "provider": "temp_number"
@@ -6993,6 +7005,10 @@
   },
   "+32468832608": {
     "firstSeenAt": "2026-12-08T02:46:17Z",
+    "provider": "temp_number"
+  },
+  "+32468832659": {
+    "firstSeenAt": "2026-12-23T02:42:52Z",
     "provider": "temp_number"
   },
   "+32468832661": {
@@ -7237,6 +7253,10 @@
   },
   "+41784637030": {
     "firstSeenAt": "2026-12-02T17:18:25Z",
+    "provider": "proxied"
+  },
+  "+41784637248": {
+    "firstSeenAt": "2026-12-23T03:00:02Z",
     "provider": "proxied"
   },
   "+41784637373": {
