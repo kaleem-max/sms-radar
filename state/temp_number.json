@@ -2,7 +2,7 @@
   "activeCount": 50,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": "2026-12-27T14:41:37Z",
+  "lastDropAt": "2026-12-28T02:42:46Z",
   "seen": {
     "+12264443228": {
       "countryIso": "US",
@@ -754,6 +754,12 @@
       "firstSeenAt": "2026-12-23T14:38:52Z",
       "smsCount": 17
     },
+    "+12267741366": {
+      "countryIso": "CA",
+      "createdAt": "2026-12-28T02:35:46Z",
+      "firstSeenAt": "2026-12-28T02:42:46Z",
+      "smsCount": 2
+    },
     "+12267741470": {
       "countryIso": "CA",
       "createdAt": "2026-12-22T14:35:24Z",
@@ -783,6 +789,12 @@
       "createdAt": "2026-12-26T14:35:36Z",
       "firstSeenAt": "2026-12-26T14:41:36Z",
       "smsCount": 11
+    },
+    "+12267741788": {
+      "countryIso": "US",
+      "createdAt": "2026-12-28T02:35:46Z",
+      "firstSeenAt": "2026-12-28T02:42:46Z",
+      "smsCount": 12
     },
     "+12267741803": {
       "countryIso": "CA",
@@ -832,6 +844,12 @@
       "firstSeenAt": "2026-12-24T02:41:26Z",
       "smsCount": 11
     },
+    "+12267742164": {
+      "countryIso": "US",
+      "createdAt": "2026-12-28T02:35:46Z",
+      "firstSeenAt": "2026-12-28T02:42:46Z",
+      "smsCount": 12
+    },
     "+12267742201": {
       "countryIso": "US",
       "createdAt": "2026-12-27T14:35:37Z",
@@ -873,6 +891,12 @@
       "createdAt": "2026-12-27T14:35:37Z",
       "firstSeenAt": "2026-12-27T14:41:37Z",
       "smsCount": 6
+    },
+    "+12267750467": {
+      "countryIso": "CA",
+      "createdAt": "2026-12-28T02:35:46Z",
+      "firstSeenAt": "2026-12-28T02:42:46Z",
+      "smsCount": 9
     },
     "+13147230335": {
       "countryIso": "US",
@@ -2788,6 +2812,12 @@
       "firstSeenAt": "2026-12-27T02:36:31Z",
       "smsCount": 0
     },
+    "+32468832345": {
+      "countryIso": "BE",
+      "createdAt": "2026-12-28T02:35:46Z",
+      "firstSeenAt": "2026-12-28T02:42:46Z",
+      "smsCount": 0
+    },
     "+32468832347": {
       "countryIso": "BE",
       "createdAt": "2026-12-27T02:35:31Z",
@@ -3062,6 +3092,12 @@
       "countryIso": "BE",
       "createdAt": "2026-12-26T14:35:36Z",
       "firstSeenAt": "2026-12-26T14:41:36Z",
+      "smsCount": 0
+    },
+    "+32468832930": {
+      "countryIso": "BE",
+      "createdAt": "2026-12-28T02:35:46Z",
+      "firstSeenAt": "2026-12-28T02:42:46Z",
       "smsCount": 0
     },
     "+32468832931": {
