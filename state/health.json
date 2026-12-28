@@ -15,7 +15,7 @@
   },
   "proxied": {
     "activeCount": 17,
-    "consecutiveFailures": 0,
+    "consecutiveFailures": 1,
     "degradedAlertSent": false,
     "lastDropAt": "2026-12-24T03:00:03Z",
     "status": "healthy"
