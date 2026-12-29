@@ -2,7 +2,7 @@
   "activeCount": 50,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": "2026-12-29T02:36:29Z",
+  "lastDropAt": "2026-12-29T11:42:21Z",
   "seen": {
     "+12264443228": {
       "countryIso": "US",
@@ -1437,6 +1437,12 @@
       "createdAt": "2026-12-04T14:35:43Z",
       "firstSeenAt": "2026-12-04T14:43:43Z",
       "smsCount": 0
+    },
+    "+3197058028152": {
+      "countryIso": "NL",
+      "createdAt": "2026-12-29T11:37:21Z",
+      "firstSeenAt": "2026-12-29T11:42:21Z",
+      "smsCount": 2
     },
     "+3197058028158": {
       "countryIso": "NL",
