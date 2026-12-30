@@ -2031,6 +2031,10 @@
     "firstSeenAt": "2026-12-09T14:18:26Z",
     "provider": "proxied"
   },
+  "+13145461605": {
+    "firstSeenAt": "2026-12-30T08:26:11Z",
+    "provider": "anosim"
+  },
   "+13145653077": {
     "firstSeenAt": "2026-12-09T03:00:06Z",
     "provider": "proxied"
