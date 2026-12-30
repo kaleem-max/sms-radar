@@ -2,7 +2,7 @@
   "activeCount": 50,
   "consecutiveFailures": 0,
   "degradedAlertSent": false,
-  "lastDropAt": "2026-12-30T02:38:42Z",
+  "lastDropAt": "2026-12-30T14:36:25Z",
   "seen": {
     "+12264443228": {
       "countryIso": "US",
@@ -922,11 +922,23 @@
       "firstSeenAt": "2026-12-28T02:42:46Z",
       "smsCount": 9
     },
+    "+12267750775": {
+      "countryIso": "CA",
+      "createdAt": "2026-12-30T14:35:25Z",
+      "firstSeenAt": "2026-12-30T14:36:25Z",
+      "smsCount": 2
+    },
     "+12267772743": {
       "countryIso": "CA",
       "createdAt": "2026-12-29T14:35:44Z",
       "firstSeenAt": "2026-12-29T14:42:44Z",
       "smsCount": 13
+    },
+    "+12267772853": {
+      "countryIso": "CA",
+      "createdAt": "2026-12-30T14:35:25Z",
+      "firstSeenAt": "2026-12-30T14:36:25Z",
+      "smsCount": 2
     },
     "+12267773474": {
       "countryIso": "CA",
@@ -945,6 +957,18 @@
       "createdAt": "2026-12-30T02:35:42Z",
       "firstSeenAt": "2026-12-30T02:38:42Z",
       "smsCount": 1
+    },
+    "+12267773899": {
+      "countryIso": "US",
+      "createdAt": "2026-12-30T14:35:25Z",
+      "firstSeenAt": "2026-12-30T14:36:25Z",
+      "smsCount": 0
+    },
+    "+12267773989": {
+      "countryIso": "US",
+      "createdAt": "2026-12-30T14:35:25Z",
+      "firstSeenAt": "2026-12-30T14:36:25Z",
+      "smsCount": 2
     },
     "+13147230335": {
       "countryIso": "US",
@@ -2758,6 +2782,12 @@
       "firstSeenAt": "2026-12-30T02:38:42Z",
       "smsCount": 0
     },
+    "+32468832192": {
+      "countryIso": "BE",
+      "createdAt": "2026-12-30T14:35:25Z",
+      "firstSeenAt": "2026-12-30T14:36:25Z",
+      "smsCount": 0
+    },
     "+32468832200": {
       "countryIso": "BE",
       "createdAt": "2026-12-10T14:38:02Z",
@@ -2996,6 +3026,12 @@
       "countryIso": "BE",
       "createdAt": "2026-12-17T02:35:40Z",
       "firstSeenAt": "2026-12-17T02:43:40Z",
+      "smsCount": 0
+    },
+    "+32468832568": {
+      "countryIso": "BE",
+      "createdAt": "2026-12-30T14:35:25Z",
+      "firstSeenAt": "2026-12-30T14:36:25Z",
       "smsCount": 0
     },
     "+32468832581": {
