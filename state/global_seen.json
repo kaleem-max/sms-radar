@@ -1223,6 +1223,10 @@
     "firstSeenAt": "2026-12-27T14:41:37Z",
     "provider": "temp_number"
   },
+  "+12267740443": {
+    "firstSeenAt": "2026-12-31T02:43:50Z",
+    "provider": "temp_number"
+  },
   "+12267740529": {
     "firstSeenAt": "2026-12-21T02:40:07Z",
     "provider": "temp_number"
@@ -1347,6 +1351,10 @@
     "firstSeenAt": "2026-12-28T02:42:46Z",
     "provider": "temp_number"
   },
+  "+12267750554": {
+    "firstSeenAt": "2026-12-31T02:43:50Z",
+    "provider": "temp_number"
+  },
   "+12267750775": {
     "firstSeenAt": "2026-12-30T14:36:25Z",
     "provider": "temp_number"
@@ -1377,6 +1385,14 @@
   },
   "+12267773989": {
     "firstSeenAt": "2026-12-30T14:36:25Z",
+    "provider": "temp_number"
+  },
+  "+12267774334": {
+    "firstSeenAt": "2026-12-31T02:43:50Z",
+    "provider": "temp_number"
+  },
+  "+12267774419": {
+    "firstSeenAt": "2026-12-31T02:43:50Z",
     "provider": "temp_number"
   },
   "+12672678721": {
@@ -7339,6 +7355,10 @@
     "firstSeenAt": "2026-12-19T02:38:56Z",
     "provider": "temp_number"
   },
+  "+32468832250": {
+    "firstSeenAt": "2026-12-31T02:43:50Z",
+    "provider": "temp_number"
+  },
   "+32468832254": {
     "firstSeenAt": "2026-12-07T14:43:47Z",
     "provider": "temp_number"
@@ -7587,6 +7607,10 @@
     "firstSeenAt": "2026-12-28T14:38:37Z",
     "provider": "temp_number"
   },
+  "+32468832872": {
+    "firstSeenAt": "2026-12-31T02:43:50Z",
+    "provider": "temp_number"
+  },
   "+32468832905": {
     "firstSeenAt": "2026-12-24T14:38:50Z",
     "provider": "temp_number"
@@ -7739,6 +7763,10 @@
     "firstSeenAt": "2026-12-03T03:47:29Z",
     "provider": "anosim"
   },
+  "+380756268077": {
+    "firstSeenAt": "2026-12-31T03:00:07Z",
+    "provider": "proxied"
+  },
   "+380947100034": {
     "firstSeenAt": "2026-12-29T21:11:12Z",
     "provider": "anosim"
@@ -7789,6 +7817,10 @@
   },
   "+393780488499": {
     "firstSeenAt": "2026-12-02T17:18:25Z",
+    "provider": "proxied"
+  },
+  "+393780495829": {
+    "firstSeenAt": "2026-12-31T03:01:40Z",
     "provider": "proxied"
   },
   "+40783802376": {
